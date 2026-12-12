@@ -16,6 +16,8 @@ final class LivePadMonitor: ObservableObject {
     @Published var pressed: Set<String> = []
     /// Fingers on a PlayStation pad's touchpad, each from -1 to 1 on both axes.
     @Published var touches: [CGPoint] = []
+    /// The connected pad has a touchpad (DualSense, DualShock 4).
+    @Published var hasTouchpad = false
 
     private var timer: Timer?
     private let usbReader = XboxOneUSB.Reader()
@@ -57,6 +59,7 @@ final class LivePadMonitor: ObservableObject {
             rt = 0
             pressed = []
             touches = []
+            hasTouchpad = false
         }
     }
 
@@ -88,16 +91,16 @@ final class LivePadMonitor: ObservableObject {
             if gp.buttonMenu.isPressed { down.insert("menu") }
             // DualSense and DualShock 4 report up to two fingers; a pad that
             // is not touched reads exactly 0, 0.
+            // Read by input name, which both PlayStation pads share, rather
+            // than through their gamepad classes.
+            let profile = gp.controller?.physicalInputProfile
+            let pads = [GCInputDualShockTouchpadOne, GCInputDualShockTouchpadTwo].compactMap { profile?.dpads[$0] }
             var fingers: [CGPoint] = []
-            let pads: [GCControllerDirectionPad]? = (gp as? GCDualSenseGamepad).map { [$0.touchpadPrimary, $0.touchpadSecondary] }
-                ?? (gp as? GCDualShockGamepad).map { [$0.touchpadPrimary, $0.touchpadSecondary] }
-            for pad in pads ?? [] where pad.xAxis.value != 0 || pad.yAxis.value != 0 {
+            for pad in pads where pad.xAxis.value != 0 || pad.yAxis.value != 0 {
                 fingers.append(CGPoint(x: CGFloat(pad.xAxis.value), y: CGFloat(pad.yAxis.value)))
             }
-            if (gp as? GCDualSenseGamepad)?.touchpadButton.isPressed == true
-                || (gp as? GCDualShockGamepad)?.touchpadButton.isPressed == true {
-                down.insert("touchpad")
-            }
+            if profile?.buttons[GCInputDualShockTouchpadButton]?.isPressed == true { down.insert("touchpad") }
+            if hasTouchpad != !pads.isEmpty { hasTouchpad = !pads.isEmpty }
             if fingers != touches { touches = fingers }
             if down != pressed { pressed = down }
             return
@@ -125,6 +128,7 @@ final class LivePadMonitor: ObservableObject {
             rt = 0
             pressed = []
             touches = []
+            hasTouchpad = false
         }
     }
 }
@@ -321,9 +325,10 @@ struct ControllerPreviewCard: View {
         GeometryReader { geo in
             ForEach(Array(monitor.touches.enumerated()), id: \.offset) { _, touch in
                 Circle()
-                    .fill(monitor.pressed.contains("touchpad") ? Color.green : Color.green.opacity(0.55))
-                    .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1))
-                    .frame(width: 8, height: 8)
+                    .fill(monitor.pressed.contains("touchpad") ? Color.green : Color(red: 0.2, green: 0.55, blue: 1.0))
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 1.2))
+                    .shadow(color: .black.opacity(0.5), radius: 2)
+                    .frame(width: 11, height: 11)
                     .position(x: (touch.x + 1) / 2 * geo.size.width, y: (1 - touch.y) / 2 * geo.size.height)
             }
         }
@@ -344,10 +349,16 @@ struct ControllerPreviewCard: View {
             Text(String(format: "RS (%.2f, %.2f)", monitor.rsX, monitor.rsY))
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.white.opacity(0.82))
-            if let touch = monitor.touches.first {
-                Text(String(format: "TP (%.2f, %.2f)%@", touch.x, touch.y, monitor.touches.count > 1 ? " +1" : ""))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.82))
+            if monitor.hasTouchpad {
+                Group {
+                    if let touch = monitor.touches.first {
+                        Text(String(format: "TP (%.2f, %.2f)%@", touch.x, touch.y, monitor.touches.count > 1 ? " +1" : ""))
+                    } else {
+                        Text("TP —")
+                    }
+                }
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(monitor.pressed.contains("touchpad") ? .green : .white.opacity(0.82))
             }
             Spacer()
             Text(String(format: "LT %3.0f%%  RT %3.0f%%", monitor.lt * 100, monitor.rt * 100))
