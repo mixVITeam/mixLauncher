@@ -1,5 +1,5 @@
-// mixVI Launcher: a native front end for the scripts in tools/macos.
-// Build and open it with tools/macos/launcher.sh.
+// mixVI Launcher: a native front end for the scripts in mixVI's tools/macos.
+// Build and open it with ./launcher.sh.
 //
 // `--check` prints what the window would show and exits, for scripts and tests.
 // `--write-icon <png>` draws the app icon (launcher.sh makes the .icns from it).
