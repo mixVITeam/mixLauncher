@@ -189,7 +189,7 @@ struct ContentView: View {
         let selected = model.page == item
         return Button {
             model.page = item
-            if item == .advanced { model.refreshCaches() }
+            if item == .storage { model.refreshCaches() }
             if item == .controls { model.refreshControllers() }
         } label: {
             HStack(spacing: 10) {
@@ -229,6 +229,7 @@ struct ContentView: View {
         case .graphics: graphicsPage
         case .controls: controlsPage
         case .runs: runsPage
+        case .storage: storagePage
         case .advanced: advancedPage
         }
     }

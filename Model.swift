@@ -21,6 +21,7 @@ enum AppPage: String, CaseIterable, Identifiable {
     case graphics
     case controls
     case runs
+    case storage
     case advanced
 
     var id: String { rawValue }
@@ -32,6 +33,7 @@ enum AppPage: String, CaseIterable, Identifiable {
         case .graphics: "Graphics"
         case .controls: "Controls"
         case .runs: "Runs"
+        case .storage: "Storage"
         case .advanced: "Advanced"
         }
     }
@@ -43,7 +45,8 @@ enum AppPage: String, CaseIterable, Identifiable {
         case .graphics: "display"
         case .controls: "gamecontroller.fill"
         case .runs: "chart.xyaxis.line"
-        case .advanced: "internaldrive.fill"
+        case .storage: "internaldrive.fill"
+        case .advanced: "gearshape.fill"
         }
     }
 }
@@ -117,6 +120,8 @@ final class LauncherModel: ObservableObject {
     @Published var checks: [Check] = []
     @Published var caches: [CacheFolder] = []
     @Published var scanningCaches = false
+    /// The home volume's size and free space, read with the cache sizes.
+    @Published var disk: (name: String, total: Int64, free: Int64)?
     @Published var runs: [SavedRun] = []
     @Published var gameDir: String?
     @Published var larpSource: String? = UserDefaults.standard.string(forKey: "larpSource") { didSet { save() } }
@@ -327,8 +332,16 @@ final class LauncherModel: ObservableObject {
         let dir = logDir
         Task.detached(priority: .utility) {
             let found = Repo.cacheFolders(logDir: dir)
+            let volume = try? FileManager.default.homeDirectoryForCurrentUser.resourceValues(
+                forKeys: [.volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
+            let disk = volume.flatMap { v in
+                v.volumeTotalCapacity.flatMap { total in
+                    v.volumeAvailableCapacityForImportantUsage.map { (name: v.volumeName ?? "Disk", total: Int64(total), free: $0) }
+                }
+            }
             await MainActor.run {
                 self.caches = found
+                self.disk = disk
                 self.scanningCaches = false
             }
         }

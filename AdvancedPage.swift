@@ -1,70 +1,12 @@
-// The Advanced page of the launcher window: storage, builds, memory,
-// test options and appearance, in that order.
+// The Advanced page of the launcher window: builds, memory, test options,
+// diagnostics and appearance, in that order.
 import Charts
 import SwiftUI
 
 extension ContentView {
     var advancedPage: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                pageHeader("Advanced", subtitle: "Storage, builds, memory, test options and appearance")
-                Spacer()
-                Button("Prepare shaders") { model.prewarmShaders() }
-                    .glassButton().controlSize(.small).disabled(model.busy || !model.ready || model.extraValidationError != nil)
-                Button(model.scanningCaches ? "Scanning…" : "Refresh sizes") { model.refreshCaches() }
-                    .glassButton().controlSize(.small).disabled(model.scanningCaches)
-            }
-            ForEach(model.caches) { cache in
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(cache.title).font(.headline)
-                            Spacer()
-                            Text(cache.formattedSize).font(.callout.weight(.semibold)).monospacedDigit()
-                        }
-                        Text(cache.detail).font(.caption).foregroundStyle(.white.opacity(0.75))
-                        Text((cache.url.path as NSString).abbreviatingWithTildeInPath)
-                            .font(.caption2).foregroundStyle(.white.opacity(0.55))
-                    }
-                    VStack(spacing: 6) {
-                        Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([cache.url]) }
-                            .glassButton().controlSize(.small).disabled(!cache.exists)
-                        Button("Trash") { model.trashCache(cache) }
-                            .glassButton().controlSize(.small).disabled(!cache.exists || model.busy)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .card()
-            }
-            Text("The game must be closed to clear a cache. Items go to the Trash, so empty it to free disk space.")
-                .font(.caption).foregroundStyle(.white.opacity(0.72))
-            shaderCacheSection
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label("larp tables", systemImage: "doc.badge.gearshape").font(.headline)
-                    Spacer()
-                    Text("\(Repo.larpTableCount()) of \(Repo.larpFiles.count) cached")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-                Text("MIXVI generates mip, pager, and rain tables at launch. A local larp source folder can supply the optional shader patch table.")
-                    .font(.caption).foregroundStyle(.white.opacity(0.75))
-                if let src = model.larpSource {
-                    Text("Last source: \((src as NSString).abbreviatingWithTildeInPath)")
-                        .font(.caption2).foregroundStyle(.white.opacity(0.65))
-                }
-                HStack {
-                    Button("Import from larp source…") { model.writeLarpTables() }
-                        .glassButton()
-                        .disabled(model.busy)
-                    Button("Reveal folder") { NSWorkspace.shared.open(Repo.larpDir) }
-                        .glassButton()
-                        .disabled(!FileManager.default.fileExists(atPath: Repo.larpDir.path))
-                }
-                .controlSize(.small)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .card()
+            pageHeader("Advanced", subtitle: "Builds, memory, test options, diagnostics and appearance")
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Label("Builds on this Mac", systemImage: "arrow.triangle.branch").font(.headline)
@@ -150,18 +92,6 @@ extension ContentView {
             .frame(maxWidth: .infinity, alignment: .leading)
             .card()
         }
-    }
-
-    var shaderCacheSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Shader cache", systemImage: "cpu").font(.headline)
-            Toggle("Rebuild the shader cache on this launch (slow)", isOn: $model.rebuildCache)
-        }
-        .toggleStyle(.switch)
-        .controlSize(.small)
-        .disabled(model.busy)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
     }
 
     var memorySection: some View {
