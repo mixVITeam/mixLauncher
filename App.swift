@@ -42,6 +42,10 @@ enum Entry {
         if let i = CommandLine.arguments.firstIndex(of: "--write-icon"), i + 1 < CommandLine.arguments.count {
             let path = CommandLine.arguments[i + 1]
             exit(MainActor.assumeIsolated { Icon.write(to: path) } ? 0 : 1)
+        } else if let i = CommandLine.arguments.firstIndex(of: "--diagnose"), i + 1 < CommandLine.arguments.count {
+            let text = (try? String(contentsOfFile: CommandLine.arguments[i + 1], encoding: .utf8)) ?? ""
+            print(Diagnosis.explain(text) ?? "nothing known")
+            exit(0)
         } else if CommandLine.arguments.contains("--check") {
             check()
         } else {

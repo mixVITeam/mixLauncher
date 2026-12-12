@@ -228,6 +228,24 @@ final class LauncherModel: ObservableObject {
     var requiredChecks: [Check] { checks.filter(\.required) }
     var optionalChecks: [Check] { checks.filter { !$0.required } + [switchCheck].compactMap { $0 } }
     var ready: Bool { !requiredChecks.isEmpty && requiredChecks.allSatisfy(\.ok) }
+
+    /// The first-run steps, in order, and whether each is done.
+    var gettingStarted: [(title: String, detail: String, done: Bool)] {
+        let built = ["Wine", "D3DMetal", "Mix", "Metal bridge"].allSatisfy { id in checks.contains { $0.id == id && $0.ok } }
+        let shaders = Repo.cacheRoot.appendingPathComponent("Radicle")
+        return [
+            ("Build mixVI", "Run setup: about an hour the first time.", built),
+            ("Choose the game folder", "The folder with MicrosoftGame.config, outside this checkout.",
+             checks.contains { $0.id == "Game" && $0.ok }),
+            ("Prepare shaders", "Translates the game's shaders once: 11 to 20 minutes.",
+             FileManager.default.enumerator(atPath: shaders.path)?.nextObject() != nil),
+            ("Play", "Your first run is saved in Runs.", !runs.isEmpty),
+        ]
+    }
+
+    @Published var gettingStartedHidden = UserDefaults.standard.bool(forKey: "gettingStartedHidden") {
+        didSet { UserDefaults.standard.set(gettingStartedHidden, forKey: "gettingStartedHidden") }
+    }
     var busy: Bool { activity != .idle }
     var logDir: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/MIXVI") }
 
@@ -876,6 +894,13 @@ final class LauncherModel: ObservableObject {
             }
         }
         status = code == 0 ? (kind == .playing ? "Game closed" : "Done") : "Ended with code \(code). See the output."
+        // Explain a failed job, or a run that ran out of memory, from its log.
+        Task.detached(priority: .userInitiated) {
+            guard let text = try? String(contentsOf: log, encoding: .utf8) else { return }
+            guard let why = Diagnosis.explain(text),
+                  code != 0 || why.hasPrefix("The game ran out of memory") else { return }
+            await MainActor.run { self.error = why }
+        }
         refresh()
         refreshCaches()
     }

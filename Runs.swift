@@ -150,3 +150,38 @@ struct LivePoint: Identifiable {
     let gib: Double
     let gpuErrors: Int
 }
+
+/// Turns the end of a run's or a prewarm's log into what went wrong and
+/// what to do, for the cases the scripts and the runtime report.
+enum Diagnosis {
+    static func explain(_ log: String) -> String? {
+        let text = log.suffix(400_000)
+        func has(_ s: String) -> Bool { text.range(of: s, options: .caseInsensitive) != nil }
+        if has("No space left on device") {
+            return "The disk is full. Free some space (see Storage), then try again."
+        }
+        if has("OutOfMemory") || has("out of memory") {
+            return "The game ran out of memory. Lower Render scale in Graphics or the GPU memory budget in Advanced, turn on Viewed mips only, and close other apps."
+        }
+        if has("could not save every queued Metal pipeline") || has("did not finish resolving native Metal pipelines")
+            || unresolvedPipelines(text) {
+            return "Some shaders could not be prepared. A switch in Extra switches may be one the Metal converter refuses: remove recent ones and prepare shaders again. If it repeats, turn on Rebuild the shader cache in Storage."
+        }
+        if has("archive retry did not report archive writes") || has("prepared shaders or Metal archives are missing")
+            || has("pipeline archive writes failed") {
+            return "The shader cache could not be saved. Turn on Rebuild the shader cache in Storage and prepare shaders again."
+        }
+        if has("panicked at") {
+            return "mixVI crashed. Use Copy report in Runs and share it with the log."
+        }
+        return nil
+    }
+
+    /// "prebuild resolved N of M queued pipelines" with N below M.
+    private static func unresolvedPipelines(_ text: Substring) -> Bool {
+        guard let range = text.range(of: #"resolved (\d+) of (\d+) queued pipelines"#, options: [.regularExpression, .backwards])
+        else { return false }
+        let numbers = text[range].split(separator: " ").compactMap { Int($0) }
+        return numbers.count == 2 && numbers[0] < numbers[1]
+    }
+}

@@ -6,6 +6,9 @@ extension ContentView {
     func homePage(wide: Bool) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             bannerCard
+            if !model.gettingStartedHidden && model.gettingStarted.contains(where: { !$0.done }) {
+                gettingStartedCard
+            }
             if model.isPrewarming {
                 prewarmCard
             }
@@ -27,6 +30,53 @@ extension ContentView {
                 if model.activity == .playing || !model.live.isEmpty { liveCard }
                 if let run = model.lastRun { lastRun(run) }
             }
+        }
+    }
+
+    /// The first-run steps, with a button for the next one only.
+    var gettingStartedCard: some View {
+        let steps = model.gettingStarted
+        let next = steps.firstIndex { !$0.done }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Getting started", systemImage: "list.number").font(.headline)
+                Spacer()
+                Button("Hide") { model.gettingStartedHidden = true }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.75))
+            }
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: step.done ? "checkmark.circle.fill" : "\(index + 1).circle")
+                        .foregroundStyle(step.done ? .green : (index == next ? model.theme.accent : .white.opacity(0.5)))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(step.title).font(.callout.weight(.medium))
+                        Text(step.detail).font(.caption).foregroundStyle(.white.opacity(0.72))
+                    }
+                    Spacer()
+                    if index == next {
+                        Button(gettingStartedAction(index)) { runGettingStarted(index) }
+                            .glassButton(prominent: true).controlSize(.small)
+                            .disabled(model.busy || (index >= 2 && !model.ready))
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    func gettingStartedAction(_ step: Int) -> String {
+        ["Run setup", "Choose…", "Prepare shaders", "Play"][step]
+    }
+
+    func runGettingStarted(_ step: Int) {
+        switch step {
+        case 0: model.setup()
+        case 1: model.chooseGame()
+        case 2: model.prewarmShaders()
+        default: model.play()
         }
     }
 
