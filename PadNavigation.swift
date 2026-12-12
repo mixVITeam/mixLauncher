@@ -1,7 +1,7 @@
 // A game controller drives the launcher window like a keyboard: the D-pad
 // and left stick move between controls (Tab, Shift-Tab, arrows), A presses,
-// B goes back, the shoulder buttons change page and Menu starts the game
-// from Home. In the controller layout the buttons drive it directly.
+// B goes back and the shoulder buttons change page. In the controller
+// layout the buttons drive it directly.
 // Input only counts while the launcher is the app in front, and
 // never on the Controls page, whose tester needs every button for itself.
 import AppKit
@@ -37,7 +37,6 @@ final class PadNavigation {
         on(pad.buttonB) { [weak self] in self?.send(.b) }
         on(pad.leftShoulder) { [weak self] in self?.send(.lb) }
         on(pad.rightShoulder) { [weak self] in self?.send(.rb) }
-        on(pad.buttonMenu) { [weak self] in self?.send(.menu) }
         pad.leftThumbstick.valueChangedHandler = { [weak self] _, x, y in
             MainActor.assumeIsolated { self?.tilt(x: x, y: y) }
         }
@@ -55,7 +54,7 @@ final class PadNavigation {
         stick = (nx, ny)
     }
 
-    private enum Command { case up, down, left, right, a, b, lb, rb, menu }
+    private enum Command { case up, down, left, right, a, b, lb, rb }
 
     /// The controller layout takes commands directly; the window gets them as keys.
     private func send(_ command: Command) {
@@ -71,7 +70,6 @@ final class PadNavigation {
             case .b: model.tvBack()
             case .lb: model.tvPage(-1)
             case .rb: model.tvPage(1)
-            case .menu: if model.tvCanPlay { model.play() }
             }
             return
         }
@@ -84,7 +82,6 @@ final class PadNavigation {
         case .b: key(53, "\u{1b}")
         case .lb: page(-1)
         case .rb: page(1)
-        case .menu: play()
         }
     }
 
@@ -120,10 +117,5 @@ final class PadNavigation {
         model.page = pages[(index + step + pages.count) % pages.count]
         if model.page == .storage { model.refreshCaches() }
         if model.page == .controls { model.refreshControllers() }
-    }
-
-    private func play() {
-        guard active, let model, model.page == .home, model.ready, !model.busy, !Mac.gameRunning else { return }
-        model.play()
     }
 }

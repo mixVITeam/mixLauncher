@@ -365,7 +365,6 @@ struct ControllerModeView: View {
             key(a, "Select")
             key(b, "Back")
             key(model.tvPlayStation ? "L1 R1" : "LB RB", "Pages", square: true)
-            key("≡", "Play", square: true)
         }
         .font(.caption)
         .foregroundStyle(.white.opacity(0.85))
