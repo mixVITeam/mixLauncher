@@ -147,7 +147,14 @@ extension LauncherModel {
                               press: { [unowned self] in self.refreshCaches() }))
             return rows
         case .builds:
-            return [
+            var rows: [TVRow] = []
+            if checkouts.count > 1 {
+                rows.append(choice("build", "Build", "Left and right to switch", checkouts, currentCheckout,
+                                   { "\($0.name) · \($0.branch)" }) { [unowned self] in
+                    if !self.busy { self.select($0.url) }
+                })
+            }
+            return rows + [
                 TVRow(id: "commit", title: "Current build", detail: commit.isEmpty ? "Loading…" : commit),
                 TVRow(id: "check", title: "Check for updates", detail: updates ?? "Look for new commits",
                       press: { [unowned self] in self.checkUpdates() }),
