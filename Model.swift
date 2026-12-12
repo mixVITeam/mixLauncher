@@ -271,7 +271,14 @@ final class LauncherModel: ObservableObject {
             sampleMemory()
             padNavigation = PadNavigation(model: self)
             sampler = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.sampleMemory() }
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.sampleMemory()
+                    // The original Xbox One over USB sends no GameController notice.
+                    if XboxOneUSB.isConnected != self.connectedPads.contains(where: { $0.id == "usb-xbox-one" }) {
+                        self.refreshControllers()
+                    }
+                }
             }
             for name in [NSNotification.Name.GCControllerDidConnect, NSNotification.Name.GCControllerDidDisconnect] {
                 NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
