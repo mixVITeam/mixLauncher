@@ -527,10 +527,14 @@ enum Repo {
             options: [.skipsHiddenFiles])
         else { return 0 }
         var total: UInt64 = 0
+        // The pool frees each file's URL as it goes: the caches hold tens of
+        // thousands of files, which otherwise stay in memory after the scan.
         for case let fileURL as URL in enumerator {
-            if let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
-               values.isRegularFile == true, let size = values.fileSize {
-                total += UInt64(size)
+            autoreleasepool {
+                if let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+                   values.isRegularFile == true, let size = values.fileSize {
+                    total += UInt64(size)
+                }
             }
         }
         return total
@@ -1060,7 +1064,8 @@ final class LauncherModel: ObservableObject {
             refreshSync()
         } else {
             refresh()
-            refreshCaches()
+            // Cache sizes are scanned when the Caches page opens: the folders hold
+            // tens of GB in tens of thousands of files.
             refreshControllers()
             loadLatestRun()
             sampleMemory()
@@ -1173,8 +1178,11 @@ final class LauncherModel: ObservableObject {
     }
 
     func sampleMemory() {
-        pressure = Mac.pressureLevel
-        swapGiB = Mac.swapGiB
+        // Publish only changes: every assignment redraws the window.
+        let level = Mac.pressureLevel
+        if pressure != level { pressure = level }
+        let swap = (Mac.swapGiB * 10).rounded() / 10 // shown to 0.1 GB
+        if swapGiB != swap { swapGiB = swap }
     }
 
     func apply(_ preset: Graphics.Preset) {
@@ -1915,7 +1923,7 @@ final class LauncherModel: ObservableObject {
     private func append(chunk: String, lines: [String]) {
         if !chunk.isEmpty {
             output += chunk
-            if output.count > 60_000 { output = String(output.suffix(40_000)) }
+            if output.utf8.count > 60_000 { output = String(output.suffix(40_000)) }
         }
         if activity == .prewarm {
             for line in lines { updatePrewarm(from: line) }
