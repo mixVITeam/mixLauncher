@@ -226,7 +226,7 @@ final class LauncherModel: ObservableObject {
     private var pipeStream: PipeStream?
 
     var requiredChecks: [Check] { checks.filter(\.required) }
-    var optionalChecks: [Check] { checks.filter { !$0.required } }
+    var optionalChecks: [Check] { checks.filter { !$0.required } + [switchCheck].compactMap { $0 } }
     var ready: Bool { !requiredChecks.isEmpty && requiredChecks.allSatisfy(\.ok) }
     var busy: Bool { activity != .idle }
     var logDir: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/MIXVI") }
@@ -423,6 +423,28 @@ final class LauncherModel: ObservableObject {
         checks = Repo.checks(root: root, gameDir: gameDir)
         loadSplash()
         commit = Mac.capture("/usr/bin/git", ["log", "-1", "--format=%h %s"], in: root)
+        knownSwitches = Repo.knownSwitches(root: root)
+    }
+
+    /// MIX_* names the current checkout's code mentions; empty until read.
+    private var knownSwitches: Set<String> = []
+
+    /// Switches the current settings set that this checkout never mentions.
+    var unknownSwitches: [String] {
+        guard !knownSwitches.isEmpty, let vars = try? switches() else { return [] }
+        return vars.keys.filter { $0.hasPrefix("MIX_") && !knownSwitches.contains($0) }.sorted()
+    }
+
+    /// Whether this checkout still knows every switch the settings set; worked
+    /// out each time it is shown, so a switch typed in Extra counts at once.
+    var switchCheck: Check? {
+        guard !knownSwitches.isEmpty else { return nil }
+        let unknown = unknownSwitches
+        return Check(
+            id: "Switches", ok: unknown.isEmpty,
+            detail: unknown.isEmpty ? "every switch the launcher sets is in this checkout"
+                : "not in this checkout, renamed or removed? " + unknown.joined(separator: ", "),
+            required: false)
     }
 
     func refresh() {
@@ -439,10 +461,12 @@ final class LauncherModel: ObservableObject {
         Task.detached(priority: .userInitiated) {
             let found = Repo.checkouts(from: currentRoot)
             let head = Mac.capture("/usr/bin/git", ["log", "-1", "--format=%h %s"], in: currentRoot)
+            let known = Repo.knownSwitches(root: currentRoot)
             await MainActor.run {
                 guard self.root == currentRoot else { return }
                 self.checkouts = found
                 self.commit = head
+                self.knownSwitches = known
             }
         }
     }

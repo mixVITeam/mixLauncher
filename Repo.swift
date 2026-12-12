@@ -88,6 +88,14 @@ enum Repo {
         }.count
     }
 
+    /// Every MIX_* name this checkout's code mentions, so a switch the launcher
+    /// sets but mixVI renamed or dropped shows up. Empty when git cannot say.
+    static func knownSwitches(root: URL) -> Set<String> {
+        let found = Mac.capture("/usr/bin/git", ["grep", "-h", "-o", "-E", "MIX_[A-Z0-9_]+", "--",
+                                                 "crates", "tools", "apps", ":(exclude)tools/macos/launcher"], in: root)
+        return Set(found.split(separator: "\n").map(String.init))
+    }
+
     static func isRoot(_ url: URL) -> Bool {
         FileManager.default.isExecutableFile(
             atPath: url.appendingPathComponent("tools/macos/play-main-mac.sh").path)

@@ -63,7 +63,7 @@ enum Entry {
         }
         print("game_dir: \(model.gameDir ?? "(not set)")")
         print("console: \(model.console)")
-        for check in model.checks {
+        for check in model.requiredChecks + model.optionalChecks {
             let tag = check.ok ? "ok  " : (check.required ? "MISS" : "opt ")
             print("\(tag) \(check.id): \(check.detail)")
         }
