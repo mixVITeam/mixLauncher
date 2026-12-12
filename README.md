@@ -15,7 +15,7 @@ You need the Xcode command line tools and a mixVI checkout. Put this repository 
 MIXVI_ROOT=~/code/mixVI ./launcher.sh      # a checkout somewhere else
 ```
 
-Without `MIXVI_ROOT` the script looks for `../mixVI` and then `../src`. The app is built into `<mixVI>/target/mixVI Launcher.app`, so it finds that checkout on its own. A checkout chosen in the window wins over that one.
+Without `MIXVI_ROOT` the script looks for `../mixVI` and then `../src`. The app is built into `<mixVI>/target/mixLauncher.app`, so it finds that checkout on its own. A checkout chosen in the window wins over that one.
 
 ## Contributing
 

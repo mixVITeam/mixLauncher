@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds the mixVI Launcher app from this repository's *.swift files into
-# <mixVI checkout>/target/mixVI Launcher.app and opens it. Only the Xcode
+# Builds the mixLauncher app from this repository's *.swift files into
+# <mixVI checkout>/target/mixLauncher.app and opens it. Only the Xcode
 # command line tools are needed; the sources also open in Xcode as plain
 # Swift files.
 #
@@ -29,8 +29,8 @@ if [ -z "$root" ]; then
     exit 1
 fi
 mkdir -p "$root/target"
-app="$root/target/mixVI Launcher.app"
-bin="$app/Contents/MacOS/MIXVILauncher"
+app="$root/target/mixLauncher.app"
+bin="$app/Contents/MacOS/mixLauncher"
 icon="$HOME/Library/Application Support/mixVI/launcher.icns"
 [ -f "$icon" ] || icon="$HOME/Library/Application Support/MIXVI/launcher.icns"
 
@@ -51,15 +51,16 @@ if [ "$stale" = 1 ]; then
         exit 1
     fi
     mv "$build" "$bin"
+    # The identifier stays org.mixvi.launcher: saved settings live under it.
     cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleExecutable</key><string>MIXVILauncher</string>
+    <key>CFBundleExecutable</key><string>mixLauncher</string>
     <key>CFBundleIdentifier</key><string>org.mixvi.launcher</string>
-    <key>CFBundleName</key><string>mixVI</string>
-    <key>CFBundleDisplayName</key><string>mixVI</string>
+    <key>CFBundleName</key><string>mixLauncher</string>
+    <key>CFBundleDisplayName</key><string>mixLauncher</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.1</string>
     <key>CFBundleVersion</key><string>2</string>
