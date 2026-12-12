@@ -76,38 +76,58 @@ extension ContentView {
         case "dstorage": .orange
         case "larp": .yellow
         case "logs": .green
+        case "game": .blue
         default: .teal
         }
     }
 
+    /// One bar per volume: the home one with the caches (and the game when
+    /// it is there), and a second one when the game is on another disk.
     var storageBar: some View {
         let caches = model.caches.filter(\.exists)
-        let total = Double(model.disk?.total ?? 0)
-        let free = Double(model.disk?.free ?? 0)
-        let cacheBytes = caches.reduce(0.0) { $0 + Double($1.bytes) }
-        let other = max(0, total - free - cacheBytes)
-        let gb = { (bytes: Double) in ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+        var home = caches.map { (id: $0.id, title: $0.title, bytes: Double($0.bytes)) }
+        var other: [(id: String, title: String, bytes: Double)] = []
+        if let game = model.gameBytes {
+            let segment = (id: "game", title: "Game", bytes: Double(game))
+            if model.gameDisk == nil { home.insert(segment, at: 0) } else { other = [segment] }
+        }
+        return VStack(alignment: .leading, spacing: 16) {
+            diskBar(model.disk, home)
+            if let gameDisk = model.gameDisk {
+                Divider()
+                diskBar(gameDisk, other)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    func diskBar(_ volume: Volume?, _ segments: [(id: String, title: String, bytes: Double)]) -> some View {
+        let total = Double(volume?.total ?? 0)
+        let free = Double(volume?.free ?? 0)
+        let rest = max(0, total - free - segments.reduce(0) { $0 + $1.bytes })
+        let size = { (bytes: Double) in ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label(model.disk?.name ?? "Disk", systemImage: "internaldrive").font(.headline)
+                Label(volume?.name ?? "Disk", systemImage: "internaldrive").font(.headline)
                 Spacer()
                 if total > 0 {
-                    Text("\(gb(total - free)) of \(gb(total)) used")
+                    Text("\(size(total - free)) of \(size(total)) used")
                         .font(.callout).foregroundStyle(.white.opacity(0.75))
                 }
             }
             GeometryReader { geo in
                 HStack(spacing: 1) {
                     if total > 0 {
-                        ForEach(caches) { cache in
-                            Rectangle().fill(storageColor(cache.id))
-                                .frame(width: max(2, geo.size.width * Double(cache.bytes) / total))
+                        ForEach(segments, id: \.id) { segment in
+                            Rectangle().fill(storageColor(segment.id))
+                                .frame(width: max(2, geo.size.width * segment.bytes / total))
                         }
                         Rectangle().fill(.white.opacity(0.35))
-                            .frame(width: geo.size.width * other / total)
+                            .frame(width: geo.size.width * rest / total)
                         ZStack {
                             Rectangle().fill(.white.opacity(0.12))
-                            Text(gb(free)).font(.caption.weight(.semibold)).lineLimit(1)
+                            Text(size(free)).font(.caption.weight(.semibold)).lineLimit(1)
                         }
                     } else {
                         Rectangle().fill(.white.opacity(0.12))
@@ -117,10 +137,10 @@ extension ContentView {
             }
             .frame(height: 24)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), alignment: .leading)], alignment: .leading, spacing: 6) {
-                ForEach(caches) { cache in
+                ForEach(segments, id: \.id) { segment in
                     HStack(spacing: 5) {
-                        Circle().fill(storageColor(cache.id)).frame(width: 8, height: 8)
-                        Text("\(cache.title) \(cache.formattedSize)")
+                        Circle().fill(storageColor(segment.id)).frame(width: 8, height: 8)
+                        Text("\(segment.title) \(size(segment.bytes))")
                     }
                 }
                 HStack(spacing: 5) {
@@ -130,8 +150,6 @@ extension ContentView {
             }
             .font(.caption).foregroundStyle(.white.opacity(0.8))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
     }
 
     var shaderCacheSection: some View {

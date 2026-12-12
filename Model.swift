@@ -120,8 +120,11 @@ final class LauncherModel: ObservableObject {
     @Published var checks: [Check] = []
     @Published var caches: [CacheFolder] = []
     @Published var scanningCaches = false
-    /// The home volume's size and free space, read with the cache sizes.
-    @Published var disk: (name: String, total: Int64, free: Int64)?
+    /// The home volume, read with the cache sizes.
+    @Published var disk: Volume?
+    /// The game folder's size, and its volume when that is not the home one.
+    @Published var gameBytes: UInt64?
+    @Published var gameDisk: Volume?
     @Published var runs: [SavedRun] = []
     @Published var gameDir: String?
     @Published var larpSource: String? = UserDefaults.standard.string(forKey: "larpSource") { didSet { save() } }
@@ -330,18 +333,18 @@ final class LauncherModel: ObservableObject {
         guard !scanningCaches else { return }
         scanningCaches = true
         let dir = logDir
+        let game = gameDir.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
         Task.detached(priority: .utility) {
             let found = Repo.cacheFolders(logDir: dir)
-            let volume = try? FileManager.default.homeDirectoryForCurrentUser.resourceValues(
-                forKeys: [.volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
-            let disk = volume.flatMap { v in
-                v.volumeTotalCapacity.flatMap { total in
-                    v.volumeAvailableCapacityForImportantUsage.map { (name: v.volumeName ?? "Disk", total: Int64(total), free: $0) }
-                }
-            }
+            let disk = Volume(of: FileManager.default.homeDirectoryForCurrentUser)
+            let gameURL = game.map { URL(fileURLWithPath: $0) }
+            let gameVolume = gameURL.flatMap { Volume(of: $0) }
+            let gameBytes = gameURL.map { Repo.directorySize($0) }
             await MainActor.run {
                 self.caches = found
                 self.disk = disk
+                self.gameBytes = gameBytes
+                self.gameDisk = gameVolume?.same(as: disk) == false ? gameVolume : nil
                 self.scanningCaches = false
             }
         }

@@ -22,6 +22,36 @@ struct Check: Identifiable {
 }
 
 /// A cache directory managed from the Caches page.
+/// A mounted volume: its name, mount point, size and free space.
+struct Volume {
+    let name: String
+    let url: URL
+    let total: Int64
+    let free: Int64
+    private let id: NSObject?
+
+    init?(of url: URL) {
+        guard let v = try? url.resourceValues(forKeys: [
+            .volumeNameKey, .volumeURLKey, .volumeIdentifierKey,
+            .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]),
+            let mount = v.volume, let total = v.volumeTotalCapacity,
+            let free = v.volumeAvailableCapacityForImportantUsage
+        else { return nil }
+        name = v.volumeName ?? mount.lastPathComponent
+        self.url = mount
+        self.total = Int64(total)
+        self.free = free
+        id = v.volumeIdentifier as? NSObject
+    }
+
+    /// The same volume, even through another mount path (`/` and `/System/Volumes/Data`).
+    func same(as other: Volume?) -> Bool {
+        guard let other else { return false }
+        if let id, let otherID = other.id { return id.isEqual(otherID) }
+        return url == other.url
+    }
+}
+
 struct CacheFolder: Identifiable {
     let id: String
     let title: String
