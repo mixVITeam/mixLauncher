@@ -255,6 +255,7 @@ final class LauncherModel: ObservableObject {
     }
 
     private var sampler: Timer?
+    private var padNavigation: PadNavigation?
 
     init(synchronous: Bool = false) {
         root = Repo.locate()
@@ -268,6 +269,7 @@ final class LauncherModel: ObservableObject {
             refreshControllers()
             loadLatestRun()
             sampleMemory()
+            padNavigation = PadNavigation(model: self)
             sampler = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.sampleMemory() }
             }

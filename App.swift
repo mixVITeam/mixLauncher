@@ -49,6 +49,11 @@ enum Entry {
         } else if CommandLine.arguments.contains("--check") {
             check()
         } else {
+            // Tab reaches every control in this app only, whatever the Mac's
+            // keyboard navigation setting, so a controller can move through them.
+            var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+            arguments["AppleKeyboardUIMode"] = 2
+            UserDefaults.standard.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
             LauncherApp.main()
         }
     }
