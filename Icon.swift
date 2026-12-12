@@ -15,54 +15,26 @@ enum Icon {
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         defer { NSGraphicsContext.restoreGraphicsState() }
 
-        // Apple's icon grid: an 824-point rounded square in a 1024 canvas.
-        let inset = size * 100 / 1024
-        let tile = NSRect(x: inset, y: inset, width: size - inset * 2, height: size - inset * 2)
-        let shape = NSBezierPath(roundedRect: tile, xRadius: tile.width * 0.225, yRadius: tile.width * 0.225)
-
-        NSGraphicsContext.saveGraphicsState()
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
-        shadow.shadowBlurRadius = size * 0.03
-        shadow.shadowOffset = NSSize(width: 0, height: -size * 0.012)
-        shadow.set()
-        NSColor.black.setFill()
-        shape.fill()
-        NSGraphicsContext.restoreGraphicsState()
-
-        NSGraphicsContext.saveGraphicsState()
-        shape.addClip()
+        // The same icon mixVI.app gets from run-game-mode.sh: "VI" on a dark
+        // rounded square, so the launcher and the game look like one app.
+        let rect = NSRect(x: 0, y: 0, width: size, height: size)
+        let pad = size * 0.08
+        let path = NSBezierPath(roundedRect: rect.insetBy(dx: pad, dy: pad), xRadius: size * 0.22, yRadius: size * 0.22)
         NSGradient(colors: [
-            // Dusk: dark enough for the wordmark's warm V and I to stand out.
-            NSColor(red: 0.07, green: 0.04, blue: 0.20, alpha: 1),
-            NSColor(red: 0.20, green: 0.06, blue: 0.36, alpha: 1),
-            NSColor(red: 0.50, green: 0.10, blue: 0.45, alpha: 1),
-            NSColor(red: 0.80, green: 0.26, blue: 0.42, alpha: 1),
-        ])?.draw(in: tile, angle: -90)
-        // A sun low on the horizon.
-        let sun = NSRect(x: tile.midX - tile.width * 0.26, y: tile.minY + tile.height * 0.12,
-                         width: tile.width * 0.52, height: tile.width * 0.52)
-        NSGradient(colors: [NSColor(red: 1, green: 0.62, blue: 0.42, alpha: 0.55),
-                            NSColor(red: 1, green: 0.55, blue: 0.4, alpha: 0)])?
-            .draw(in: NSBezierPath(ovalIn: sun), relativeCenterPosition: .zero)
-        // Glass: a soft highlight over the top half.
-        let shine = NSRect(x: tile.minX, y: tile.midY, width: tile.width, height: tile.height / 2)
-        NSGradient(colors: [NSColor.white.withAlphaComponent(0.28), NSColor.white.withAlphaComponent(0)])?
-            .draw(in: shine, angle: -90)
-        NSGraphicsContext.restoreGraphicsState()
+            NSColor(calibratedRed: 0.14, green: 0.10, blue: 0.24, alpha: 1.0),
+            NSColor(calibratedRed: 0.06, green: 0.05, blue: 0.11, alpha: 1.0),
+        ])?.draw(in: path, angle: -90)
+        NSColor(calibratedRed: 0.96, green: 0.48, blue: 0.72, alpha: 0.55).setStroke()
+        path.lineWidth = max(1.0, size * 0.02)
+        path.stroke()
 
-        NSColor.white.withAlphaComponent(0.45).setStroke()
-        shape.lineWidth = size * 0.006
-        shape.stroke()
-
-        // The wordmark, as the window shows it.
-        let renderer = ImageRenderer(content: Logo(size: size * 0.29).padding(size * 0.1))
-        renderer.scale = 1
-        if let logo = renderer.cgImage {
-            let w = CGFloat(logo.width), h = CGFloat(logo.height)
-            NSImage(cgImage: logo, size: NSSize(width: w, height: h))
-                .draw(in: NSRect(x: tile.midX - w / 2, y: tile.midY - h / 2 + size * 0.03, width: w, height: h))
-        }
+        let title = "VI" as NSString
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: size * 0.44, weight: .black),
+            .foregroundColor: NSColor(calibratedRed: 0.98, green: 0.72, blue: 0.86, alpha: 1.0),
+        ]
+        let textSize = title.size(withAttributes: attrs)
+        title.draw(at: NSPoint(x: (size - textSize.width) / 2, y: (size - textSize.height) / 2), withAttributes: attrs)
         return rep
     }
 
