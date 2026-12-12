@@ -91,6 +91,37 @@ PLIST
         trap - EXIT
     fi
     /usr/libexec/PlistBuddy -c 'Add :CFBundleIconFile string mixVI.icns' "$app/Contents/Info.plist"
+    # On macOS 26 and newer the Dock shrinks an .icns-only icon into a grey
+    # frame. With Xcode's actool the same icon is also built as an Icon
+    # Composer icon (Assets.car), which the system draws in its own shape.
+    actool=$(xcrun -f actool 2> /dev/null || ls /Applications/Xcode*.app/Contents/Developer/usr/bin/actool 2> /dev/null | head -n 1 || true)
+    if [ ! -f "$icon" ] && [ -n "$actool" ]; then
+        set_dir=$(mktemp -d "$root/target/mixvi-icon.XXXXXXXX")
+        trap 'rm -rf "$set_dir"' EXIT
+        mkdir -p "$set_dir/AppIcon.icon/Assets"
+        "$bin" --write-icon-layer "$set_dir/AppIcon.icon/Assets/VI.png"
+        cat > "$set_dir/AppIcon.icon/icon.json" <<'ICON'
+{
+  "fill" : { "linear-gradient" : [ "srgb:0.14000,0.10000,0.24000,1.00000", "srgb:0.06000,0.05000,0.11000,1.00000" ] },
+  "groups" : [ {
+    "layers" : [ { "image-name" : "VI.png", "name" : "VI" } ],
+    "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
+    "translucency" : { "enabled" : false, "value" : 0.5 }
+  } ],
+  "supported-platforms" : { "squares" : [ "macOS" ] }
+}
+ICON
+        if "$actool" "$set_dir/AppIcon.icon" --compile "$set_dir" --app-icon AppIcon --platform macosx \
+            --target-device mac --minimum-deployment-target 15.0 \
+            --output-partial-info-plist "$set_dir/partial.plist" > /dev/null 2>&1 && [ -f "$set_dir/Assets.car" ]; then
+            install -m 644 "$set_dir/Assets.car" "$app/Contents/Resources/Assets.car"
+            /usr/libexec/PlistBuddy -c 'Add :CFBundleIconName string AppIcon' "$app/Contents/Info.plist"
+        else
+            echo "launcher.sh: actool could not build the icon; keeping the .icns" >&2
+        fi
+        rm -rf "$set_dir"
+        trap - EXIT
+    fi
     plutil -lint -s "$app/Contents/Info.plist"
     codesign --force --sign - "$app"
     touch "$app"
