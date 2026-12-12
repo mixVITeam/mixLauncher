@@ -77,13 +77,42 @@ enum XboxOneUSB {
     /// `state` current until `stop()`, which hands the interface back.
     final class Reader {
         private let lock = NSLock()
+        private let outQueue = DispatchQueue(label: "org.mixvi.xboxusb.out")
         private var _state: State?
         private var running = false
         private var thread: Thread?
+        private var activeIface: IOUSBHostInterface?
         private var activeInPipe: IOUSBHostPipe?
+        private var activeOutPipe: IOUSBHostPipe?
+        private var rumbleSeq: UInt8 = 1
 
         /// The latest state, or nil while no controller is open.
         var state: State? { lock.withLock { _state } }
+
+        /// Sends a Microsoft GIP 0x09 motor command to the open Xbox One USB pad.
+        /// Levels are in 0...1; `durationMs` is clamped to 0...2550 ms (10 ms units).
+        func rumble(left: Float, right: Float, leftTrigger: Float = 0, rightTrigger: Float = 0, durationMs: Int = 380) {
+            let (iface, out, seq): (IOUSBHostInterface?, IOUSBHostPipe?, UInt8) = lock.withLock {
+                let s = rumbleSeq
+                rumbleSeq = rumbleSeq &+ 1
+                if rumbleSeq == 0 { rumbleSeq = 1 }
+                return (activeIface, activeOutPipe, s)
+            }
+            guard let iface, let out else { return }
+            func pct(_ v: Float) -> UInt8 { UInt8(max(0, min(100, Int((v * 100).rounded())))) }
+            let dur = UInt8(max(0, min(255, (durationMs + 5) / 10)))
+            // GIP 0x09: [cmd, flags, seq, len=9, sub=0, mask=0x0f, lt, rt, left, right, dur, delay, repeat]
+            let bytes: [UInt8] = [
+                0x09, 0x00, seq, 0x09, 0x00, 0x0f,
+                pct(leftTrigger), pct(rightTrigger), pct(left), pct(right),
+                dur, 0x00, 0x00,
+            ]
+            outQueue.async {
+                guard let pkt = Self.makeIOData(iface, bytes: bytes) else { return }
+                var sent = 0
+                _ = try? out.__sendIORequest(with: pkt, bytesTransferred: &sent, completionTimeout: 0)
+            }
+        }
 
         func start() {
             lock.withLock {
@@ -168,8 +197,18 @@ enum XboxOneUSB {
                   let powerOn = Self.makeIOData(iface, bytes: [0x05, 0x20, 0x00, 0x01, 0x00]),
                   let buf = try? iface.ioData(withCapacity: 64) else { return }
 
-            lock.withLock { activeInPipe = inp }
-            defer { lock.withLock { activeInPipe = nil } }
+            lock.withLock {
+                activeIface = iface
+                activeInPipe = inp
+                activeOutPipe = out
+            }
+            defer {
+                lock.withLock {
+                    activeIface = nil
+                    activeInPipe = nil
+                    activeOutPipe = nil
+                }
+            }
 
             var sent = 0
             guard (try? out.__sendIORequest(with: powerOn, bytesTransferred: &sent, completionTimeout: 0)) != nil else {

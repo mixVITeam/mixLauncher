@@ -1,5 +1,27 @@
+import CoreHaptics
 import GameController
 import SwiftUI
+
+enum RumbleTestMode: String, CaseIterable, Identifiable {
+    case left, right, both, triggers
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .left: "Left"
+        case .right: "Right"
+        case .both: "Both"
+        case .triggers: "Triggers"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .left: "Heavy / low-freq motor"
+        case .right: "Light / high-freq motor"
+        case .both: "Both grip motors"
+        case .triggers: "Impulse triggers"
+        }
+    }
+}
 
 // MARK: - Live GameController Tester Monitor
 
@@ -18,9 +40,13 @@ final class LivePadMonitor: ObservableObject {
     @Published var touches: [CGPoint] = []
     /// The connected pad has a touchpad (DualSense, DualShock 4).
     @Published var hasTouchpad = false
+    @Published var activeRumble: RumbleTestMode?
+    @Published var rumbleNote: String?
 
     private var timer: Timer?
     private let usbReader = XboxOneUSB.Reader()
+    private var hapticEngines: [CHHapticEngine] = []
+    private var rumbleClearWork: DispatchWorkItem?
 
     deinit {
         stop()
@@ -46,6 +72,7 @@ final class LivePadMonitor: ObservableObject {
     }
 
     func stop() {
+        stopRumble()
         usbReader.stop()
         timer?.invalidate()
         timer = nil
@@ -61,6 +88,119 @@ final class LivePadMonitor: ObservableObject {
             touches = []
             hasTouchpad = false
         }
+    }
+
+    func stopRumble() {
+        rumbleClearWork?.cancel()
+        rumbleClearWork = nil
+        for engine in hapticEngines {
+            engine.stop(completionHandler: nil)
+        }
+        hapticEngines.removeAll()
+        if activeRumble != nil { activeRumble = nil }
+        if rumbleNote != nil { rumbleNote = nil }
+    }
+
+    func testRumble(_ mode: RumbleTestMode) {
+        stopRumble()
+
+        // 1. Standard macOS GameController (DualSense, DualShock 4, Xbox BT/Series, Switch Pro)
+        if let controller = GCController.controllers().first {
+            guard let haptics = controller.haptics else {
+                rumbleNote = "Haptics not supported by this controller"
+                scheduleRumbleClear(after: 2.0)
+                return
+            }
+            let supported = haptics.supportedLocalities
+            let targets: [(GCHapticsLocality, Float, Float)]
+            switch mode {
+            case .left:
+                let loc: GCHapticsLocality = supported.contains(.leftHandle) ? .leftHandle : .default
+                targets = [(loc, 0.95, 0.25)]
+            case .right:
+                let loc: GCHapticsLocality = supported.contains(.rightHandle) ? .rightHandle : .default
+                targets = [(loc, 0.90, 0.85)]
+            case .both:
+                if supported.contains(.leftHandle) && supported.contains(.rightHandle) {
+                    targets = [(.leftHandle, 0.95, 0.30), (.rightHandle, 0.90, 0.80)]
+                } else {
+                    targets = [(.default, 0.95, 0.50)]
+                }
+            case .triggers:
+                if supported.contains(.leftTrigger) || supported.contains(.rightTrigger) {
+                    var list: [(GCHapticsLocality, Float, Float)] = []
+                    if supported.contains(.leftTrigger) { list.append((.leftTrigger, 0.90, 0.65)) }
+                    if supported.contains(.rightTrigger) { list.append((.rightTrigger, 0.90, 0.65)) }
+                    targets = list
+                } else {
+                    rumbleNote = "Trigger motors not available on this pad"
+                    scheduleRumbleClear(after: 2.0)
+                    return
+                }
+            }
+
+            var started = 0
+            for (locality, intensity, sharpness) in targets {
+                guard let engine = haptics.createEngine(withLocality: locality) else { continue }
+                do {
+                    try engine.start()
+                    let event = CHHapticEvent(
+                        eventType: .hapticContinuous,
+                        parameters: [
+                            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+                            CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness),
+                        ],
+                        relativeTime: 0,
+                        duration: 0.38
+                    )
+                    let pattern = try CHHapticPattern(events: [event], parameters: [])
+                    let player = try engine.makePlayer(with: pattern)
+                    try player.start(atTime: CHHapticTimeImmediate)
+                    hapticEngines.append(engine)
+                    started += 1
+                } catch {
+                    engine.stop(completionHandler: nil)
+                }
+            }
+            if started > 0 {
+                activeRumble = mode
+                rumbleNote = mode.detail
+                scheduleRumbleClear(after: 0.45)
+            } else {
+                rumbleNote = "Could not start haptics engine"
+                scheduleRumbleClear(after: 2.0)
+            }
+            return
+        }
+
+        // 2. Original Xbox One controller over USB (GIP 0x09)
+        if usbReader.state != nil {
+            switch mode {
+            case .left:
+                usbReader.rumble(left: 0.90, right: 0, durationMs: 380)
+            case .right:
+                usbReader.rumble(left: 0, right: 0.90, durationMs: 380)
+            case .both:
+                usbReader.rumble(left: 0.85, right: 0.85, durationMs: 380)
+            case .triggers:
+                usbReader.rumble(left: 0, right: 0, leftTrigger: 0.85, rightTrigger: 0.85, durationMs: 380)
+            }
+            activeRumble = mode
+            rumbleNote = mode.detail
+            scheduleRumbleClear(after: 0.45)
+            return
+        }
+
+        rumbleNote = "No controller connected"
+        scheduleRumbleClear(after: 1.5)
+    }
+
+    private func scheduleRumbleClear(after seconds: TimeInterval) {
+        let work = DispatchWorkItem { [weak self] in
+            self?.stopRumble()
+        }
+        rumbleClearWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
     private func poll() {
@@ -289,9 +429,10 @@ struct ControllerPreviewCard: View {
             .background(.black.opacity(0.32), in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.12)))
 
-            // Live controller axis & trigger readout strip when a physical pad is active
+            // Live controller axis & trigger readout strip + vibration tester when a physical pad is active
             if kind != .keyboardMouse && monitor.connected {
                 liveTesterStrip
+                rumbleTesterStrip
             }
 
             // Footer command inspector
@@ -369,6 +510,56 @@ struct ControllerPreviewCard: View {
         .padding(.vertical, 6)
         .background(.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.green.opacity(0.32)))
+    }
+
+    private var rumbleTesterStrip: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: monitor.activeRumble != nil ? "waveform.path.ecg" : "iphone.radiowaves.left.and.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(monitor.activeRumble != nil ? accent : .white.opacity(0.75))
+                Text("RUMBLE TEST")
+                    .font(.caption2.weight(.bold).monospaced())
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            HStack(spacing: 6) {
+                ForEach(RumbleTestMode.allCases) { mode in
+                    let active = monitor.activeRumble == mode
+                    Button {
+                        monitor.testRumble(mode)
+                    } label: {
+                        Text(mode.title)
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(
+                                active ? accent.opacity(0.45) : .white.opacity(0.08),
+                                in: Capsule()
+                            )
+                            .overlay(
+                                Capsule().strokeBorder(active ? accent : .white.opacity(0.18), lineWidth: 1)
+                            )
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Spacer()
+            if let note = monitor.rumbleNote {
+                Text(note)
+                    .font(.caption2)
+                    .foregroundStyle(monitor.activeRumble != nil ? accent : .white.opacity(0.7))
+                    .lineLimit(1)
+            } else {
+                Text("Click to pulse motors")
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(monitor.activeRumble != nil ? accent.opacity(0.55) : .white.opacity(0.14)))
     }
 
     private func inspectorBar(specs: [String: ControlSpec]) -> some View {
