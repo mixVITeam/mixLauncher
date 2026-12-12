@@ -390,13 +390,13 @@ struct ControllerModeView: View {
             .padding(.bottom, 6)
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 14) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             rowView(row, on: index == model.tvRow).id(index)
                                 .onTapGesture { model.tvRow = index; model.tvPress(rows: rows) }
                         }
                     }
-                    .padding(6)
+                    .padding(16)
                 }
                 .onChange(of: model.tvRow) { _, row in withAnimation { proxy.scrollTo(row, anchor: .center) } }
             }
@@ -434,8 +434,15 @@ struct ControllerModeView: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(on ? 0.95 : 0.08), lineWidth: 2))
-        .shadow(color: model.theme.accent.opacity(on ? 0.55 : 0), radius: 8)
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.08), lineWidth: 1))
+        // The focus ring sits just outside the row, so it frames it evenly.
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(.white, lineWidth: 3)
+                .padding(-5)
+                .shadow(color: model.theme.accent.opacity(0.7), radius: 8)
+                .opacity(on ? 1 : 0)
+        )
         .contentShape(Rectangle())
     }
 }
