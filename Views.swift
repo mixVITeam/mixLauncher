@@ -1056,7 +1056,7 @@ struct ContentView: View {
                     .toggleStyle(.switch)
                     .disabled(model.splashURL == nil)
                 Text(model.splashURL == nil
-                     ? "Choose your game folder in Picture first to enable xbs_splash.png as background."
+                     ? "Choose your game folder in Picture first to enable its splash as background."
                      : "Read directly from your game folder at runtime; never copied into the repository.")
                     .font(.caption).foregroundStyle(.white.opacity(0.72))
             }

@@ -408,10 +408,12 @@ enum Repo {
 
     static func larpTableCount() -> Int {
         let fm = FileManager.default
-        let generated = larpDir.appendingPathComponent("generated-series-1.0.2.1")
+        // mixVI writes the generated tables into a generated-<build> folder.
+        let generated = ((try? fm.contentsOfDirectory(atPath: larpDir.path)) ?? [])
+            .filter { $0.hasPrefix("generated-") }
+            .map { larpDir.appendingPathComponent($0) }
         return larpFiles.filter { name in
-            fm.fileExists(atPath: larpDir.appendingPathComponent(name).path)
-                || fm.fileExists(atPath: generated.appendingPathComponent(name).path)
+            ([larpDir] + generated).contains { fm.fileExists(atPath: $0.appendingPathComponent(name).path) }
         }.count
     }
 
@@ -494,10 +496,11 @@ enum Repo {
                       && has("target/metal/x86_64-windows/mix_metal.dll"),
                   detail: "built by tools/macos/metal-bridge.sh"),
         ]
-        let exe = gameDir.map { URL(fileURLWithPath: $0).appendingPathComponent(GameDir.exe).path }
-        list.append(Check(id: "Game", ok: exe.map(fm.fileExists(atPath:)) ?? false,
+        let exe = gameDir.flatMap { GameDir.exe(in: URL(fileURLWithPath: $0)) }
+        list.append(Check(id: "Game", ok: exe != nil,
                           detail: gameDir == nil ? "choose your game folder"
-                              : "\(GameDir.exe) in the chosen folder"))
+                              : exe.map { "\($0.lastPathComponent) in the chosen folder" }
+                              ?? "no executable named by MicrosoftGame.config in the chosen folder"))
 
         let larpCount = larpTableCount()
         list.append(Check(
@@ -550,7 +553,7 @@ enum Repo {
              "Finished SSD reads kept locally so replayed routes load much faster.",
              cacheRoot.appendingPathComponent("dstorage-store")),
             ("larp", "larp tables",
-             "Generated from the GIMZZY larp source; kept outside every git checkout.",
+             "Generated from a local larp source; kept outside every git checkout.",
              larpDir),
             ("logs", "Launcher logs",
              "Play, setup and update logs written by the launcher.",
@@ -566,7 +569,26 @@ enum Repo {
 
 /// `game_dir` in mix.toml, which holds a Wine path (`Z:\Users\...`).
 enum GameDir {
-    static let exe = "game_scarlett_master.exe"
+    /// The executable the folder's MicrosoftGame.config (the GDK package
+    /// manifest) names, if it is there.
+    static func exe(in dir: URL) -> URL? {
+        file(in: dir, #"<Executable\s[^>]*\bName="([^"]+)""#)
+    }
+
+    /// The splash image the manifest names, if it is there.
+    static func splash(in dir: URL) -> URL? {
+        file(in: dir, #"\bSplashScreenImage="([^"]+)""#)
+    }
+
+    private static func file(in dir: URL, _ pattern: String) -> URL? {
+        guard let text = try? String(contentsOf: dir.appendingPathComponent("MicrosoftGame.config"), encoding: .utf8),
+              let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let range = Range(match.range(at: 1), in: text)
+        else { return nil }
+        let url = dir.appendingPathComponent(String(text[range]))
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
 
     static func read(config: URL) -> String? {
         guard let text = try? String(contentsOf: config, encoding: .utf8) else { return nil }
@@ -1301,9 +1323,7 @@ final class LauncherModel: ObservableObject {
     }
 
     var splashURL: URL? {
-        guard let gameDir else { return nil }
-        let url = URL(fileURLWithPath: gameDir).appendingPathComponent("xbs_splash.png")
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        gameDir.flatMap { GameDir.splash(in: URL(fileURLWithPath: $0)) }
     }
 
     private var splashPath: String?
@@ -1345,11 +1365,11 @@ final class LauncherModel: ObservableObject {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.message = "Choose the folder with \(GameDir.exe)"
+        panel.message = "Choose the game folder (the one with MicrosoftGame.config)"
         if let gameDir { panel.directoryURL = URL(fileURLWithPath: gameDir) }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard FileManager.default.fileExists(atPath: url.appendingPathComponent(GameDir.exe).path) else {
-            error = "\(GameDir.exe) is not in that folder. Choose the folder that holds it, keeping the game's layout as it is."
+        guard GameDir.exe(in: url) != nil else {
+            error = "No game executable in that folder. Choose the folder with MicrosoftGame.config, keeping the game's layout as it is."
             return
         }
         let chosenPath = url.standardizedFileURL.path
@@ -1367,13 +1387,13 @@ final class LauncherModel: ObservableObject {
         refresh()
     }
 
-    /// Picks the GIMZZY larp source folder and generates the 4 tables into ~/Library/Caches/mixVI/larp.
+    /// Picks a larp source folder and generates the 4 tables into ~/Library/Caches/mixVI/larp.
     func writeLarpTables() {
         guard root != nil, !busy else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.message = "Choose larp's source folder (the GIMZZY build, with Cargo.toml and crates)"
+        panel.message = "Choose larp's source folder (with Cargo.toml and crates)"
         if let larpSource { panel.directoryURL = URL(fileURLWithPath: larpSource) }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard FileManager.default.fileExists(atPath: url.appendingPathComponent("crates").path) else {
@@ -1560,7 +1580,11 @@ final class LauncherModel: ObservableObject {
             vars["MIX_SAVE_DIR"] = "Z:" + selectedSave.replacingOccurrences(of: "/", with: "\\")
         }
         vars["MIX_PREWARM"] = "1"
-        vars["MIXVI_GAME_EXE"] = URL(fileURLWithPath: gameDir).appendingPathComponent(GameDir.exe).path
+        guard let exe = GameDir.exe(in: URL(fileURLWithPath: gameDir)) else {
+            error = "No game executable in the game folder. Choose it again in Picture."
+            return
+        }
+        vars["MIXVI_GAME_EXE"] = exe.path
         vars["MIXVI_CONSOLE"] = console == "series-x" ? "series-x" : "series-s"
         lastRun = nil
         live = []
@@ -1880,7 +1904,11 @@ final class LauncherModel: ObservableObject {
         do { env = try switches() } catch let e { error = e.localizedDescription; return }
         var vars = env
         vars["MIX_PREWARM"] = "1"
-        vars["MIXVI_GAME_EXE"] = URL(fileURLWithPath: gameDir).appendingPathComponent(GameDir.exe).path
+        guard let exe = GameDir.exe(in: URL(fileURLWithPath: gameDir)) else {
+            error = "No game executable in the game folder. Choose it again in Picture."
+            return
+        }
+        vars["MIXVI_GAME_EXE"] = exe.path
         vars["MIXVI_CONSOLE"] = console == "series-x" ? "series-x" : "series-s"
         prewarmStage = vars["MIX_PREWARM_REBUILD"] == "1" ? "Rebuilding shader & pipeline cache…" : "Preparing Metal shader cache…"
         prewarmDetail = "Scanning game shaders"
