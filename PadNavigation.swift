@@ -1,7 +1,8 @@
 // A game controller drives the launcher window like a keyboard: the D-pad
 // and left stick move between controls (Tab, Shift-Tab, arrows), A presses,
 // B goes back, the shoulder buttons change page and Menu starts the game
-// from Home. Input only counts while the launcher is the app in front, and
+// from Home. In the controller layout the buttons drive it directly.
+// Input only counts while the launcher is the app in front, and
 // never on the Controls page, whose tester needs every button for itself.
 import AppKit
 import GameController
@@ -28,15 +29,15 @@ final class PadNavigation {
                 if pressed { MainActor.assumeIsolated { action() } }
             }
         }
-        on(pad.dpad.up) { [weak self] in self?.key(48, "\t", shift: true) }
-        on(pad.dpad.down) { [weak self] in self?.key(48, "\t") }
-        on(pad.dpad.left) { [weak self] in self?.arrow(123, NSLeftArrowFunctionKey) }
-        on(pad.dpad.right) { [weak self] in self?.arrow(124, NSRightArrowFunctionKey) }
-        on(pad.buttonA) { [weak self] in self?.key(49, " ") }
-        on(pad.buttonB) { [weak self] in self?.key(53, "\u{1b}") }
-        on(pad.leftShoulder) { [weak self] in self?.page(-1) }
-        on(pad.rightShoulder) { [weak self] in self?.page(1) }
-        on(pad.buttonMenu) { [weak self] in self?.play() }
+        on(pad.dpad.up) { [weak self] in self?.send(.up) }
+        on(pad.dpad.down) { [weak self] in self?.send(.down) }
+        on(pad.dpad.left) { [weak self] in self?.send(.left) }
+        on(pad.dpad.right) { [weak self] in self?.send(.right) }
+        on(pad.buttonA) { [weak self] in self?.send(.a) }
+        on(pad.buttonB) { [weak self] in self?.send(.b) }
+        on(pad.leftShoulder) { [weak self] in self?.send(.lb) }
+        on(pad.rightShoulder) { [weak self] in self?.send(.rb) }
+        on(pad.buttonMenu) { [weak self] in self?.send(.menu) }
         pad.leftThumbstick.valueChangedHandler = { [weak self] _, x, y in
             MainActor.assumeIsolated { self?.tilt(x: x, y: y) }
         }
@@ -49,9 +50,42 @@ final class PadNavigation {
             abs(value) > 0.6 ? (value > 0 ? 1 : -1) : (abs(value) < 0.3 ? 0 : last)
         }
         let nx = step(x, stick.x), ny = step(y, stick.y)
-        if ny != stick.y, ny != 0 { key(48, "\t", shift: ny > 0) }
-        if nx != stick.x, nx != 0 { nx < 0 ? arrow(123, NSLeftArrowFunctionKey) : arrow(124, NSRightArrowFunctionKey) }
+        if ny != stick.y, ny != 0 { send(ny > 0 ? .up : .down) }
+        if nx != stick.x, nx != 0 { send(nx < 0 ? .left : .right) }
         stick = (nx, ny)
+    }
+
+    private enum Command { case up, down, left, right, a, b, lb, rb, menu }
+
+    /// The controller layout takes commands directly; the window gets them as keys.
+    private func send(_ command: Command) {
+        guard NSApp.isActive, NSApp.keyWindow != nil, let model else { return }
+        if model.controllerMode {
+            let rows = model.tvRows(model.tvTile, rumble: model.tvRumble ?? LivePadMonitor())
+            switch command {
+            case .up: model.tvMove(0, -1, rows: rows)
+            case .down: model.tvMove(0, 1, rows: rows)
+            case .left: model.tvMove(-1, 0, rows: rows)
+            case .right: model.tvMove(1, 0, rows: rows)
+            case .a: model.tvPress(rows: rows)
+            case .b: model.tvBack()
+            case .lb: model.tvPage(-1)
+            case .rb: model.tvPage(1)
+            case .menu: if model.tvCanPlay { model.play() }
+            }
+            return
+        }
+        switch command {
+        case .up: key(48, "\t", shift: true)
+        case .down: key(48, "\t")
+        case .left: arrow(123, NSLeftArrowFunctionKey)
+        case .right: arrow(124, NSRightArrowFunctionKey)
+        case .a: key(49, " ")
+        case .b: key(53, "\u{1b}")
+        case .lb: page(-1)
+        case .rb: page(1)
+        case .menu: play()
+        }
     }
 
     private var active: Bool { NSApp.isActive && NSApp.keyWindow != nil && model?.page != .controls }

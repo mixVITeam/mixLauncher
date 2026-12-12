@@ -109,6 +109,8 @@ struct ContentView: View {
             }
             if model.root == nil {
                 noRepo
+            } else if model.controllerMode {
+                ControllerModeView()
             } else {
                 GeometryReader { geo in
                     let compact = geo.size.width < 760
@@ -192,16 +194,22 @@ struct ContentView: View {
         .card(24)
     }
 
-    /// Lit while a controller is connected. It will become the switch to
-    /// the controller layout once that exists.
+    /// Lit while a controller is connected; opens the controller layout.
     var padStatus: some View {
         let pad = model.connectedPads.first
-        return Image(systemName: "gamecontroller.fill")
+        return Button { model.setControllerMode(true) } label: { padGlyph(pad) }
+            .buttonStyle(.plain)
+            .help((pad.map { "\($0.name) connected" + ($0.battery.map { " · \($0)" } ?? "") } ?? "No controller connected")
+                  + ". Click for controller mode.")
+            .accessibilityLabel("Controller mode")
+    }
+
+    private func padGlyph(_ pad: ConnectedPad?) -> some View {
+        Image(systemName: "gamecontroller.fill")
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(.white.opacity(pad != nil ? 0.95 : 0.25))
             .frame(maxHeight: .infinity, alignment: .center)
-            .help(pad.map { "\($0.name) connected" + ($0.battery.map { " · \($0)" } ?? "") } ?? "No controller connected")
-            .accessibilityLabel(pad != nil ? "Controller connected" : "No controller connected")
+            .contentShape(Rectangle())
     }
 
     func railButton(_ item: AppPage, compact: Bool) -> some View {

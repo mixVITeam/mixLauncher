@@ -194,6 +194,13 @@ final class LauncherModel: ObservableObject {
     @Published var inputRefocus = Stored.flag("inputRefocus", true) { didSet { save() } }
     @Published var inputLatch = Stored.flag("inputLatch", true) { didSet { save() } }
     @Published var connectedPads: [ConnectedPad] = []
+    /// The TV-style controller layout (ControllerMode.swift) and where it is.
+    @Published var controllerMode = false
+    @Published var tvIndex = 0
+    @Published var tvOpen = false
+    @Published var tvRow = 0
+    var tvEnteredFullScreen = false
+    weak var tvRumble: LivePadMonitor?
 
     /// MiB; 0 leaves the launcher's own choice.
     @Published var gpuBudgetMB = Stored.number("gpuBudgetMB", Mac.memoryGB < 20 ? 11100 : 0) { didSet { save() } }
@@ -270,6 +277,9 @@ final class LauncherModel: ObservableObject {
             loadLatestRun()
             sampleMemory()
             padNavigation = PadNavigation(model: self)
+            if CommandLine.arguments.contains("--controller-mode") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.setControllerMode(true) }
+            }
             sampler = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
                 Task { @MainActor in
                     guard let self else { return }
