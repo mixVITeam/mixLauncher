@@ -573,9 +573,7 @@ final class LauncherModel: ObservableObject {
     func play() {
         guard let gameDir else { return }
         if Mac.gameRunning { error = "mixVI is already running."; return }
-        let env: [String: String]
-        do { env = try switches() } catch let e { error = e.localizedDescription; return }
-        var vars = env
+        guard var vars = gameEnv(gameDir) else { return }
         vars["MIX_SAVE_DIR"] = ""
         if !selectedSave.isEmpty {
             var directory: ObjCBool = false
@@ -586,13 +584,6 @@ final class LauncherModel: ObservableObject {
             }
             vars["MIX_SAVE_DIR"] = "Z:" + selectedSave.replacingOccurrences(of: "/", with: "\\")
         }
-        vars["MIX_PREWARM"] = "1"
-        guard let exe = GameDir.exe(in: URL(fileURLWithPath: gameDir)) else {
-            error = "No game executable in the game folder. Choose it again in Picture."
-            return
-        }
-        vars["MIXVI_GAME_EXE"] = exe.path
-        vars["MIXVI_CONSOLE"] = console == "series-x" ? "series-x" : "series-s"
         lastRun = nil
         live = []
         lastSettings = (currentCheckout.map { "Build: \($0.name) (\($0.branch)) \(commit.split(separator: " ").first ?? "")\n" } ?? "")
@@ -608,16 +599,30 @@ final class LauncherModel: ObservableObject {
         rebuildCache = false
     }
 
+    /// The switches, executable and console a run or a prewarm of the game
+    /// in `gameDir` starts with; nil, with the reason in `error`, if it cannot.
+    private func gameEnv(_ gameDir: String) -> [String: String]? {
+        var vars: [String: String]
+        do { vars = try switches() } catch let e { error = e.localizedDescription; return nil }
+        guard let exe = GameDir.exe(in: URL(fileURLWithPath: gameDir)) else {
+            error = "No game executable in the game folder. Choose it again in Picture."
+            return nil
+        }
+        vars["MIX_PREWARM"] = "1"
+        vars["MIXVI_GAME_EXE"] = exe.path
+        vars["MIXVI_CONSOLE"] = console == "series-x" ? "series-x" : "series-s"
+        return vars
+    }
+
+    /// Builds the runtime and the Metal bridge, as setup and update both do.
+    private static let build = "./setup.sh && sh tools/macos/metal-bridge.sh target/metal tools/macos/gnullvm-cc.sh && sh tools/macos/thread-qos.sh target/metal tools/macos/gnullvm-cc.sh"
+
     func setup() {
-        start(.setup, name: "setup",
-              command: "./setup.sh && sh tools/macos/metal-bridge.sh target/metal tools/macos/gnullvm-cc.sh && sh tools/macos/thread-qos.sh target/metal tools/macos/gnullvm-cc.sh",
-              env: [:])
+        start(.setup, name: "setup", command: Self.build, env: [:])
     }
 
     func update() {
-        start(.update, name: "update",
-              command: "git pull --ff-only && ./setup.sh && sh tools/macos/metal-bridge.sh target/metal tools/macos/gnullvm-cc.sh && sh tools/macos/thread-qos.sh target/metal tools/macos/gnullvm-cc.sh",
-              env: [:])
+        start(.update, name: "update", command: "git pull --ff-only && " + Self.build, env: [:])
     }
 
     func clearOutput() {
@@ -739,16 +744,7 @@ final class LauncherModel: ObservableObject {
             return
         }
         if Mac.gameRunning { error = "Close mixVI before prewarming shaders."; return }
-        let env: [String: String]
-        do { env = try switches() } catch let e { error = e.localizedDescription; return }
-        var vars = env
-        vars["MIX_PREWARM"] = "1"
-        guard let exe = GameDir.exe(in: URL(fileURLWithPath: gameDir)) else {
-            error = "No game executable in the game folder. Choose it again in Picture."
-            return
-        }
-        vars["MIXVI_GAME_EXE"] = exe.path
-        vars["MIXVI_CONSOLE"] = console == "series-x" ? "series-x" : "series-s"
+        guard let vars = gameEnv(gameDir) else { return }
         prewarmStage = vars["MIX_PREWARM_REBUILD"] == "1" ? "Rebuilding shader & pipeline cache…" : "Preparing Metal shader cache…"
         prewarmDetail = "Scanning game shaders"
         prewarmProgress = nil
