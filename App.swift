@@ -1,4 +1,4 @@
-// mixVI Launcher: a native front end for the scripts in mixVI's tools/macos.
+// mixLauncher: a native front end for the scripts in mixVI's tools/macos.
 // Build and open it with ./launcher.sh.
 //
 // `--check` prints what the window would show and exits, for scripts and tests.
@@ -9,14 +9,14 @@ struct LauncherApp: App {
     @StateObject private var model = LauncherModel()
 
     var body: some Scene {
-        Window("mixVI", id: "main") {
+        Window("mixLauncher", id: "main") {
             ContentView().environmentObject(model)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1020, height: 860)
         .windowResizability(.contentMinSize)
         .commands {
-            CommandMenu("mixVI") {
+            CommandMenu("mixLauncher") {
                 Button("Play") { model.play() }
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!model.ready || model.busy)

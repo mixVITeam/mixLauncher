@@ -132,7 +132,7 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
         .frame(minWidth: 680, minHeight: 560)
-        .alert("mixVI", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+        .alert("mixLauncher", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button("OK") { model.error = nil }
         } message: {
             Text(model.error ?? "")
