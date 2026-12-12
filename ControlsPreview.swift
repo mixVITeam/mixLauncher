@@ -14,6 +14,8 @@ final class LivePadMonitor: ObservableObject {
     @Published var lt: Float = 0
     @Published var rt: Float = 0
     @Published var pressed: Set<String> = []
+    /// Fingers on a PlayStation pad's touchpad, each from -1 to 1 on both axes.
+    @Published var touches: [CGPoint] = []
 
     private var timer: Timer?
     private let usbReader = XboxOneUSB.Reader()
@@ -54,6 +56,7 @@ final class LivePadMonitor: ObservableObject {
             lt = 0
             rt = 0
             pressed = []
+            touches = []
         }
     }
 
@@ -83,6 +86,19 @@ final class LivePadMonitor: ObservableObject {
             }
             if gp.buttonOptions?.isPressed == true { down.insert("view") }
             if gp.buttonMenu.isPressed { down.insert("menu") }
+            // DualSense and DualShock 4 report up to two fingers; a pad that
+            // is not touched reads exactly 0, 0.
+            var fingers: [CGPoint] = []
+            let pads: [GCControllerDirectionPad]? = (gp as? GCDualSenseGamepad).map { [$0.touchpadPrimary, $0.touchpadSecondary] }
+                ?? (gp as? GCDualShockGamepad).map { [$0.touchpadPrimary, $0.touchpadSecondary] }
+            for pad in pads ?? [] where pad.xAxis.value != 0 || pad.yAxis.value != 0 {
+                fingers.append(CGPoint(x: CGFloat(pad.xAxis.value), y: CGFloat(pad.yAxis.value)))
+            }
+            if (gp as? GCDualSenseGamepad)?.touchpadButton.isPressed == true
+                || (gp as? GCDualShockGamepad)?.touchpadButton.isPressed == true {
+                down.insert("touchpad")
+            }
+            if fingers != touches { touches = fingers }
             if down != pressed { pressed = down }
             return
         }
@@ -108,6 +124,7 @@ final class LivePadMonitor: ObservableObject {
             lt = 0
             rt = 0
             pressed = []
+            touches = []
         }
     }
 }
@@ -299,6 +316,20 @@ struct ControllerPreviewCard: View {
         return "Selected"
     }
 
+    /// The fingers on the touchpad as dots, filled while the pad is clicked.
+    private var touchDots: some View {
+        GeometryReader { geo in
+            ForEach(Array(monitor.touches.enumerated()), id: \.offset) { _, touch in
+                Circle()
+                    .fill(monitor.pressed.contains("touchpad") ? Color.green : Color.green.opacity(0.55))
+                    .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1))
+                    .frame(width: 8, height: 8)
+                    .position(x: (touch.x + 1) / 2 * geo.size.width, y: (1 - touch.y) / 2 * geo.size.height)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
     private var liveTesterStrip: some View {
         HStack(spacing: 12) {
             HStack(spacing: 6) {
@@ -313,6 +344,11 @@ struct ControllerPreviewCard: View {
             Text(String(format: "RS (%.2f, %.2f)", monitor.rsX, monitor.rsY))
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.white.opacity(0.82))
+            if let touch = monitor.touches.first {
+                Text(String(format: "TP (%.2f, %.2f)%@", touch.x, touch.y, monitor.touches.count > 1 ? " +1" : ""))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.82))
+            }
             Spacer()
             Text(String(format: "LT %3.0f%%  RT %3.0f%%", monitor.lt * 100, monitor.rt * 100))
                 .font(.caption2.monospacedDigit())
@@ -488,6 +524,7 @@ struct ControllerPreviewCard: View {
                 TouchpadTrapezoid()
                     .fill(Color(white: 0.94))
                     .overlay(TouchpadTrapezoid().strokeBorder(Color(red: 0.28, green: 0.62, blue: 1.0).opacity(0.85), lineWidth: 1.6))
+                    .overlay(touchDots)
                     .frame(width: 60, height: 30)
                     .offset(y: -14)
             } else if isPS4 {
@@ -503,6 +540,7 @@ struct ControllerPreviewCard: View {
                         }
                     )
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.2), lineWidth: 1))
+                    .overlay(touchDots)
                     .frame(width: 60, height: 30)
                     .offset(y: -14)
             } else {
