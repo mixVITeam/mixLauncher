@@ -2,7 +2,7 @@
 
 The native SwiftUI launcher for [mixVI](https://github.com/mixVITeam/mixVI) on Apple Silicon Macs. It moved here from mixVI's `tools/macos/launcher/` with its history.
 
-It has presets for Apple Silicon Macs, MetalFX resolution and sharpening sliders, a Controls page with a live controller tester, shader prewarm progress and run history. It keeps no game data: it edits `game_dir` in mixVI's `mix.toml` and starts mixVI's `tools/macos/play-main-mac.sh`.
+It has presets for Apple Silicon Macs, MetalFX resolution and sharpening sliders, a Storage page with a disk bar, a Controls page with a live controller tester (touchpad and rumble included), shader prewarm progress and run history. A controller can move through the window, and the controller icon beside the chip opens a full-screen controller mode; `--controller-mode` opens the launcher in it. It keeps no game data: it edits `game_dir` in mixVI's `mix.toml` and starts mixVI's `tools/macos/play-main-mac.sh`.
 
 ## Build and open
 
