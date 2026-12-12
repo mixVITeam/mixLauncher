@@ -17,39 +17,33 @@ struct LauncherError: LocalizedError {
 /// Top-level pages in the launcher's navigation rail.
 enum AppPage: String, CaseIterable, Identifiable {
     case home
-    case picture
-    case performance
+    case game
+    case graphics
     case controls
-    case builds
     case runs
-    case caches
-    case look
+    case advanced
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .home: "Home"
-        case .picture: "Picture"
-        case .performance: "Performance"
+        case .game: "Game"
+        case .graphics: "Graphics"
         case .controls: "Controls"
-        case .builds: "Builds"
         case .runs: "Runs"
-        case .caches: "Caches"
-        case .look: "Look"
+        case .advanced: "Advanced"
         }
     }
 
     var symbol: String {
         switch self {
         case .home: "house.fill"
-        case .picture: "display"
-        case .performance: "gauge.with.dots.needle.67percent"
+        case .game: "folder.fill"
+        case .graphics: "display"
         case .controls: "gamecontroller.fill"
-        case .builds: "hammer.fill"
         case .runs: "chart.xyaxis.line"
-        case .caches: "internaldrive.fill"
-        case .look: "paintpalette.fill"
+        case .advanced: "internaldrive.fill"
         }
     }
 }
@@ -605,7 +599,7 @@ final class LauncherModel: ObservableObject {
         var vars: [String: String]
         do { vars = try switches() } catch let e { error = e.localizedDescription; return nil }
         guard let exe = GameDir.exe(in: URL(fileURLWithPath: gameDir)) else {
-            error = "No game executable in the game folder. Choose it again in Picture."
+            error = "No game executable in the game folder. Choose it again in Game."
             return nil
         }
         vars["MIX_PREWARM"] = "1"

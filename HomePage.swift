@@ -83,8 +83,8 @@ extension ContentView {
             VStack(alignment: .trailing, spacing: 6) {
                 checkoutMenu
                 HStack(spacing: 8) {
-                    Button("Builds") { model.page = .builds }.glassButton().controlSize(.small)
-                    Button("Look") { model.page = .look }.glassButton().controlSize(.small)
+                    Button("Builds") { model.page = .advanced }.glassButton().controlSize(.small)
+                    Button("Look") { model.page = .advanced }.glassButton().controlSize(.small)
                 }
             }
         }
@@ -123,7 +123,7 @@ extension ContentView {
             HStack {
                 Label("Quick presets", systemImage: "sparkles.rectangle.stack").font(.headline)
                 Spacer()
-                Button("Customize Picture →") { model.page = .picture }
+                Button("Customize Graphics →") { model.page = .graphics }
                     .buttonStyle(.plain)
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.75))
