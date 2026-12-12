@@ -1,7 +1,8 @@
 // A game controller drives the launcher window like a keyboard: the D-pad
 // and left stick move between controls (Tab, Shift-Tab, arrows), A presses,
 // B goes back, the shoulder buttons change page and Menu starts the game
-// from Home. Input only counts while the launcher is the app in front.
+// from Home. Input only counts while the launcher is the app in front, and
+// never on the Controls page, whose tester needs every button for itself.
 import AppKit
 import GameController
 
@@ -53,14 +54,20 @@ final class PadNavigation {
         stick = (nx, ny)
     }
 
-    private var active: Bool { NSApp.isActive && NSApp.keyWindow != nil }
+    private var active: Bool { NSApp.isActive && NSApp.keyWindow != nil && model?.page != .controls }
+
+    /// A control has focus: with none, a key other than Tab only beeps.
+    private var focused: Bool {
+        guard let window = NSApp.keyWindow, let responder = window.firstResponder else { return false }
+        return responder !== window && responder !== window.contentView
+    }
 
     private func arrow(_ code: UInt16, _ function: Int) {
         key(code, String(UnicodeScalar(UInt32(function)).map(Character.init) ?? " "))
     }
 
     private func key(_ code: UInt16, _ characters: String, shift: Bool = false) {
-        guard active, let window = NSApp.keyWindow else { return }
+        guard active, let window = NSApp.keyWindow, code == 48 || focused else { return }
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(
                 with: type, location: .zero, modifierFlags: shift ? .shift : [],
