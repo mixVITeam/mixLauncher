@@ -175,7 +175,7 @@ struct ContentView: View {
             if compact {
                 padStatus
             } else {
-                HStack(spacing: 6) {
+                HStack(alignment: .center, spacing: 6) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.chip).font(.caption2.weight(.semibold)).lineLimit(1)
                         Text("\(model.memoryGB) GB Unified").font(.caption2).foregroundStyle(.white.opacity(0.65))
@@ -183,6 +183,7 @@ struct ContentView: View {
                     Spacer(minLength: 0)
                     padStatus
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
             }
@@ -197,9 +198,8 @@ struct ContentView: View {
         let pad = model.connectedPads.first
         return Image(systemName: "gamecontroller.fill")
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(pad != nil ? AnyShapeStyle(Color.green) : AnyShapeStyle(Color.white.opacity(0.25)))
-            .frame(width: 26, height: 26)
-            .background(.white.opacity(pad != nil ? 0.1 : 0.04), in: RoundedRectangle(cornerRadius: 7))
+            .foregroundStyle(.white.opacity(pad != nil ? 0.95 : 0.25))
+            .frame(maxHeight: .infinity, alignment: .center)
             .help(pad.map { "\($0.name) connected" + ($0.battery.map { " · \($0)" } ?? "") } ?? "No controller connected")
             .accessibilityLabel(pad != nil ? "Controller connected" : "No controller connected")
     }
