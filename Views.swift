@@ -155,8 +155,12 @@ struct ContentView: View {
     var noRepo: some View {
         VStack(spacing: 14) {
             Logo(size: 54)
-            Text("Choose your mixVI checkout to start.").foregroundStyle(.white.opacity(0.85))
-            Button("Choose folder…") { model.chooseRepo() }.glassButton(prominent: true).controlSize(.large)
+            Text("Download mixVI, or choose a checkout you already have.").foregroundStyle(.white.opacity(0.85))
+            Button(model.downloading ? "Downloading…" : "Download mixVI") { model.downloadMixVI() }
+                .glassButton(prominent: true).controlSize(.large).disabled(model.downloading)
+            Button("Choose folder…") { model.chooseRepo() }.glassButton().controlSize(.large).disabled(model.downloading)
+            Text("Setup builds mixVI after the download: about an hour the first time.")
+                .font(.caption).foregroundStyle(.white.opacity(0.7))
         }
         .card(28)
     }

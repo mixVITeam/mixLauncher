@@ -521,6 +521,44 @@ final class LauncherModel: ObservableObject {
         splash = NSImage(contentsOf: url)
     }
 
+    @Published var downloading = false
+
+    /// First launch without a checkout: clones mixVI into a folder the user picks,
+    /// then runs the usual setup there.
+    func downloadMixVI() {
+        guard !downloading, !busy else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Download Here"
+        panel.message = "Choose where to put mixVI. A mixVI folder is created inside it."
+        guard panel.runModal() == .OK, let parent = panel.url else { return }
+        let dest = parent.appendingPathComponent("mixVI")
+        guard !FileManager.default.fileExists(atPath: dest.path) else {
+            if Repo.isRoot(dest) { select(dest); return }
+            error = "\(dest.path) already exists. Choose another folder."
+            return
+        }
+        downloading = true
+        status = "Downloading mixVI…"
+        Task.detached(priority: .userInitiated) {
+            _ = Mac.capture("/usr/bin/git", ["clone", "https://github.com/mixVITeam/mixVI.git", dest.path])
+            await MainActor.run {
+                self.downloading = false
+                guard Repo.isRoot(dest) else {
+                    self.error = "Could not download mixVI. Check your connection and that git works (xcode-select --install)."
+                    return
+                }
+                var extra = UserDefaults.standard.stringArray(forKey: "extraRoots") ?? []
+                if !extra.contains(dest.path) { extra.append(dest.path) }
+                UserDefaults.standard.set(extra, forKey: "extraRoots")
+                self.select(dest)
+                self.setup()
+            }
+        }
+    }
+
     func chooseRepo() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
