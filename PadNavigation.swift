@@ -59,6 +59,17 @@ final class PadNavigation {
     /// The controller layout takes commands directly; the window gets them as keys.
     private func send(_ command: Command) {
         guard NSApp.isActive, NSApp.keyWindow != nil, let model else { return }
+        if model.controllerMode, model.tvTester {
+            // Every button is being tested: only B held for a second leaves.
+            guard command == .b else { return }
+            Task { @MainActor [weak model] in
+                try? await Task.sleep(for: .seconds(1))
+                if GCController.controllers().contains(where: { $0.extendedGamepad?.buttonB.isPressed == true }) {
+                    model?.tvTester = false
+                }
+            }
+            return
+        }
         if model.controllerMode {
             let rows = model.tvRows(model.tvTile, rumble: model.tvRumble ?? LivePadMonitor())
             switch command {

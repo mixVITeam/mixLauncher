@@ -125,6 +125,8 @@ extension LauncherModel {
                 choice("profile", "Controller profile", "Which buttons the game shows", InputProfile.allCases, inputProfile,
                        { $0.title }) { [unowned self] in self.inputProfile = $0 },
                 toggle("rumble", "Rumble in game", "Vibration when the game asks for it", \.padRumble),
+                TVRow(id: "tester", title: "Controller tester", detail: "See every button, stick and trigger live",
+                      press: { [unowned self] in self.tvTester = true }),
             ]
             for mode in RumbleTestMode.allCases {
                 rows.append(TVRow(id: "test-\(mode.id)", title: "Test \(mode.title.lowercased())", detail: mode.detail,
@@ -179,6 +181,7 @@ extension LauncherModel {
     func setControllerMode(_ on: Bool) {
         guard controllerMode != on else { return }
         tvOpen = false
+        tvTester = false
         tvRow = 0
         controllerMode = on
         // Full screen like a console; leave it again only if we entered it.
@@ -192,6 +195,7 @@ extension LauncherModel {
     // MARK: Input, from the controller or the keyboard
 
     func tvMove(_ dx: Int, _ dy: Int, rows: [TVRow]) {
+        guard !tvTester else { return }
         if tvOpen {
             if dy != 0 { tvRow = min(max(tvRow + dy, 0), max(rows.count - 1, 0)) }
             if dx != 0, rows.indices.contains(tvRow) { rows[tvRow].step?(dx) }
@@ -201,6 +205,7 @@ extension LauncherModel {
     }
 
     func tvPress(rows: [TVRow]) {
+        guard !tvTester else { return }
         if tvOpen {
             if rows.indices.contains(tvRow) { rows[tvRow].press?() }
         } else if tvTile == .play {
@@ -213,9 +218,12 @@ extension LauncherModel {
         }
     }
 
-    func tvBack() { tvOpen = false }
+    func tvBack() {
+        if tvTester { tvTester = false } else { tvOpen = false }
+    }
 
     func tvPage(_ step: Int) {
+        guard !tvTester else { return }
         tvIndex = (tvIndex + step + TVTile.allCases.count) % TVTile.allCases.count
         tvRow = 0
         if tvTile == .play { tvOpen = false }
@@ -227,6 +235,7 @@ struct ControllerModeView: View {
     @StateObject private var rumble = LivePadMonitor()
     @State private var splash: NSImage?
     @FocusState private var focused: Bool
+    @State private var testerLayer: ControlLayer = .onFoot
 
     var body: some View {
         let tile = model.tvTile
@@ -250,7 +259,8 @@ struct ControllerModeView: View {
                     .padding(.horizontal, geo.size.width * 0.05)
                     .padding(.vertical, 24)
                     .opacity(model.tvOpen ? 0 : 1)
-                    if model.tvOpen { page(tile, rows: rows) }
+                    if model.tvOpen { page(tile, rows: rows).opacity(model.tvTester ? 0 : 1) }
+                    if model.tvTester { tester }
                 }
             }
         }
@@ -270,11 +280,12 @@ struct ControllerModeView: View {
         .onKeyPress(.return) { model.tvPress(rows: rows); return .handled }
         .onKeyPress(.space) { model.tvPress(rows: rows); return .handled }
         .onKeyPress(.escape) {
-            if model.tvOpen { model.tvBack() } else { model.setControllerMode(false) }
+            if model.tvOpen || model.tvTester { model.tvBack() } else { model.setControllerMode(false) }
             return .handled
         }
         .animation(.spring(duration: 0.25), value: model.tvIndex)
         .animation(.easeOut(duration: 0.18), value: model.tvOpen)
+        .animation(.easeOut(duration: 0.18), value: model.tvTester)
         .animation(.easeOut(duration: 0.12), value: model.tvRow)
     }
 
@@ -412,6 +423,35 @@ struct ControllerModeView: View {
         .padding(.vertical, 40)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.black.opacity(0.3))
+        .transition(.opacity)
+    }
+
+    private var tester: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Controller tester").font(.system(size: 34, weight: .bold))
+                Spacer()
+                key(b, "Hold to go back")
+            }
+            ScrollView {
+                ControllerPreviewCard(
+                    kind: model.resolvedVisualDevice,
+                    isAutoDetected: model.inputProfile == .auto,
+                    detectedName: model.connectedPads.first?.name,
+                    deadzone: model.stickDeadzone,
+                    paused: model.activity == .playing,
+                    accent: model.theme.accent,
+                    layer: $testerLayer
+                )
+                .frame(maxWidth: 900)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 80)
+        .padding(.vertical, 40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(.black.opacity(0.45))
         .transition(.opacity)
     }
 

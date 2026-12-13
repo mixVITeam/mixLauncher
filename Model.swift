@@ -199,6 +199,8 @@ final class LauncherModel: ObservableObject {
     @Published var tvIndex = 0
     @Published var tvOpen = false
     @Published var tvRow = 0
+    /// The controller tester is open over the Controls page; the pad only tests, B held leaves.
+    @Published var tvTester = false
     var tvEnteredFullScreen = false
     weak var tvRumble: LivePadMonitor?
 
