@@ -236,6 +236,7 @@ struct ControllerModeView: View {
     @State private var splash: NSImage?
     @FocusState private var focused: Bool
     @State private var testerLayer: ControlLayer = .onFoot
+    @State private var testerSize: CGSize = .zero
 
     var body: some View {
         let tile = model.tvTile
@@ -433,7 +434,9 @@ struct ControllerModeView: View {
                 Spacer()
                 key(b, "Hold to go back")
             }
-            ScrollView {
+            GeometryReader { geo in
+                // Laid out at the window's card width, then scaled to fill the screen.
+                let scale = testerSize.height > 0 ? min(geo.size.width / testerSize.width, geo.size.height / testerSize.height) : 1
                 ControllerPreviewCard(
                     kind: model.resolvedVisualDevice,
                     isAutoDetected: model.inputProfile == .auto,
@@ -443,8 +446,11 @@ struct ControllerModeView: View {
                     accent: model.theme.accent,
                     layer: $testerLayer
                 )
-                .frame(maxWidth: 900)
-                .frame(maxWidth: .infinity)
+                .frame(width: 900)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { testerSize = $0 }
+                .scaleEffect(scale)
+                .frame(width: geo.size.width, height: geo.size.height)
             }
         }
         .foregroundStyle(.white)
