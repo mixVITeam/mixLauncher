@@ -616,14 +616,12 @@ struct ControllerPreviewCard: View {
             HStack(alignment: .center, spacing: 14) {
                 calloutColumn(ids: leftOrder, specs: specs, trailingAlign: true)
                 gamepadSilhouette(specs: specs)
-                    .frame(width: 276, height: 192)
                 calloutColumn(ids: rightOrder, specs: specs, trailingAlign: false)
             }
             .frame(maxWidth: .infinity)
 
             VStack(spacing: 12) {
                 gamepadSilhouette(specs: specs)
-                    .frame(width: 276, height: 192)
                 HStack(alignment: .top, spacing: 12) {
                     calloutColumn(ids: leftOrder, specs: specs, trailingAlign: false)
                     calloutColumn(ids: rightOrder, specs: specs, trailingAlign: false)
@@ -678,6 +676,73 @@ struct ControllerPreviewCard: View {
 
     @ViewBuilder
     private func gamepadSilhouette(specs: [String: ControlSpec]) -> some View {
+        if let photo = PadPhoto.load(kind) {
+            photoStage(photo, specs: specs)
+        } else {
+            drawnSilhouette(specs: specs)
+                .frame(width: 276, height: 192)
+        }
+    }
+
+    private func photoStage(_ photo: PadPhoto, specs: [String: ControlSpec]) -> some View {
+        let w: CGFloat = 320
+        let h = w * photo.image.size.height / photo.image.size.width
+        return VStack(spacing: 6) {
+            HStack {
+                triggerCap(id: "lt", label: specs["lt"]?.label ?? "LT", value: monitor.lt)
+                Spacer()
+                triggerCap(id: "rt", label: specs["rt"]?.label ?? "RT", value: monitor.rt)
+            }
+            .padding(.horizontal, w * 0.14)
+            ZStack(alignment: .topLeading) {
+                Image(nsImage: photo.image)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: w, height: h)
+                    .shadow(color: .black.opacity(0.45), radius: 10, y: 5)
+                if let tp = photo.touchpad {
+                    touchDots
+                        .frame(width: tp.width * w, height: tp.height * h)
+                        .offset(x: tp.minX * w, y: tp.minY * h)
+                }
+                ForEach(photo.spots.keys.sorted(), id: \.self) { id in
+                    if let p = photo.spots[id] {
+                        photoSpot(id, size: PadPhoto.ring(id) * w)
+                            .position(x: p.x * w, y: p.y * h)
+                    }
+                }
+            }
+            .frame(width: w, height: h)
+        }
+        .frame(width: w)
+    }
+
+    /// Clear hit area over the photo; lights up when the button is pressed, hovered or pinned.
+    private func photoSpot(_ id: String, size: CGFloat) -> some View {
+        let active = isHighlighted(id)
+        let stick: (Float, Float)? = id == "ls" ? (monitor.lsX, monitor.lsY) : (id == "rs" ? (monitor.rsX, monitor.rsY) : nil)
+        return Button { togglePin(id) } label: {
+            ZStack {
+                Circle().fill(accent.opacity(active ? 0.35 : 0.001))
+                Circle().strokeBorder(active ? accent : .clear, lineWidth: 2.5)
+                if let s = stick, monitor.connected, hypot(Double(s.0), Double(s.1)) > deadzone {
+                    Circle()
+                        .fill(accent)
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 1))
+                        .frame(width: 9, height: 9)
+                        .offset(x: CGFloat(s.0) * size * 0.4, y: CGFloat(-s.1) * size * 0.4)
+                }
+            }
+            .frame(width: size, height: size)
+            .contentShape(Circle())
+            .shadow(color: active ? accent.opacity(0.8) : .clear, radius: 6)
+        }
+        .buttonStyle(.plain)
+        .onHover { over in hoveredID = over ? id : (hoveredID == id ? nil : hoveredID) }
+    }
+
+    @ViewBuilder
+    private func drawnSilhouette(specs: [String: ControlSpec]) -> some View {
         let isPS5 = (kind == .dualsense)
         let isPS4 = (kind == .dualshock4)
         let isPS = isPS5 || isPS4
@@ -1181,6 +1246,66 @@ struct ControllerPreviewCard: View {
 }
 
 // MARK: - Vector Controller Shapes
+
+/// Photo of the pad with button centres and touchpad area as fractions of the image.
+private struct PadPhoto {
+    let image: NSImage
+    let spots: [String: CGPoint]
+    let touchpad: CGRect?
+
+    private static var cache: [ControllerVisualKind: PadPhoto?] = [:]
+
+    static func ring(_ id: String) -> CGFloat {
+        switch id {
+        case "ls", "rs": 0.13
+        case "dpad": 0.15
+        case "view", "menu", "share": 0.05
+        case "lb", "rb": 0.09
+        default: 0.072
+        }
+    }
+
+    static func load(_ kind: ControllerVisualKind) -> PadPhoto? {
+        if let hit = cache[kind] { return hit }
+        let name: String
+        let spots: [String: (CGFloat, CGFloat)]
+        var touchpad: CGRect?
+        switch kind {
+        case .xboxOne:
+            name = "xbox-one"
+            spots = ["ls": (0.280, 0.305), "rs": (0.647, 0.531), "dpad": (0.371, 0.535),
+                     "face_y": (0.759, 0.197), "face_x": (0.678, 0.299), "face_b": (0.829, 0.299), "face_a": (0.750, 0.398),
+                     "view": (0.428, 0.301), "menu": (0.570, 0.301), "lb": (0.171, 0.043), "rb": (0.816, 0.043)]
+        case .xboxSeries:
+            name = "xbox-series"
+            spots = ["ls": (0.243, 0.268), "rs": (0.632, 0.491), "dpad": (0.368, 0.507),
+                     "face_y": (0.757, 0.174), "face_x": (0.687, 0.268), "face_b": (0.825, 0.268), "face_a": (0.757, 0.369),
+                     "view": (0.428, 0.268), "menu": (0.571, 0.268), "share": (0.500, 0.352),
+                     "lb": (0.224, 0.028), "rb": (0.776, 0.028)]
+        case .dualsense:
+            name = "dualsense"
+            spots = ["ls": (0.341, 0.472), "rs": (0.657, 0.472), "dpad": (0.181, 0.267),
+                     "face_y": (0.808, 0.171), "face_x": (0.738, 0.267), "face_b": (0.887, 0.267), "face_a": (0.808, 0.371),
+                     "view": (0.269, 0.114), "menu": (0.731, 0.114), "lb": (0.199, 0.024), "rb": (0.801, 0.024)]
+            touchpad = CGRect(x: 0.309, y: 0.036, width: 0.383, height: 0.261)
+        case .dualshock4:
+            name = "dualshock4"
+            spots = ["ls": (0.350, 0.514), "rs": (0.650, 0.514), "dpad": (0.192, 0.302),
+                     "face_y": (0.822, 0.184), "face_x": (0.749, 0.304), "face_b": (0.894, 0.304), "face_a": (0.822, 0.415),
+                     "view": (0.300, 0.126), "menu": (0.700, 0.126), "lb": (0.185, 0.025), "rb": (0.810, 0.025)]
+            touchpad = CGRect(x: 0.350, y: 0.073, width: 0.295, height: 0.288)
+        default:
+            cache[kind] = .some(nil)
+            return nil
+        }
+        // Missing file (e.g. swiftc run outside launcher.sh) falls back to the drawn pad.
+        let photo = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Pads")
+            .flatMap(NSImage.init(contentsOf:))
+            .map { PadPhoto(image: $0, spots: spots.mapValues { CGPoint(x: $0.0, y: $0.1) }, touchpad: touchpad) }
+        cache[kind] = .some(photo)
+        return photo
+    }
+}
 
 private struct ControllerShellShape: InsettableShape {
     let isPS: Bool

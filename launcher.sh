@@ -36,7 +36,7 @@ icon="$HOME/Library/Application Support/mixVI/launcher.icns"
 
 stale=0
 [ -x "$bin" ] && [ -f "$app/Contents/Resources/mixVI.icns" ] || stale=1
-for f in "$src"/*.swift "$0" "$icon"; do
+for f in "$src"/*.swift "$src"/Pads/*.png "$0" "$icon"; do
     [ -f "$f" ] && [ "$f" -nt "$bin" ] && stale=1
 done
 
@@ -51,6 +51,8 @@ if [ "$stale" = 1 ]; then
         exit 1
     fi
     mv "$build" "$bin"
+    mkdir -p "$app/Contents/Resources/Pads"
+    cp "$src"/Pads/*.png "$app/Contents/Resources/Pads/"
     # The identifier stays org.mixvi.launcher: saved settings live under it.
     cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
