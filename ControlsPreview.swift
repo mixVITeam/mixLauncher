@@ -226,6 +226,10 @@ final class LivePadMonitor: ObservableObject {
             if gp.rightThumbstickButton?.isPressed == true { down.insert("rs") }
             if gp.dpad.up.isPressed || gp.dpad.down.isPressed || gp.dpad.left.isPressed || gp.dpad.right.isPressed {
                 down.insert("dpad")
+                if gp.dpad.up.isPressed { down.insert("dpad_up") }
+                if gp.dpad.down.isPressed { down.insert("dpad_down") }
+                if gp.dpad.left.isPressed { down.insert("dpad_left") }
+                if gp.dpad.right.isPressed { down.insert("dpad_right") }
             }
             if gp.buttonOptions?.isPressed == true { down.insert("view") }
             if gp.buttonMenu.isPressed { down.insert("menu") }
@@ -719,12 +723,24 @@ struct ControllerPreviewCard: View {
 
     /// Clear hit area over the photo; lights up when the button is pressed, hovered or pinned.
     private func photoSpot(_ id: String, size: CGFloat) -> some View {
-        let active = isHighlighted(id)
+        // A pressed D-pad lights only its arms; the whole pad lights on hover or pin.
+        let active = id == "dpad" ? activeID == id : isHighlighted(id)
+        let arms: [(String, CGFloat, CGFloat)] = id == "dpad"
+            ? [("dpad_up", 0, -1), ("dpad_down", 0, 1), ("dpad_left", -1, 0), ("dpad_right", 1, 0)]
+            : []
         let stick: (Float, Float)? = id == "ls" ? (monitor.lsX, monitor.lsY) : (id == "rs" ? (monitor.rsX, monitor.rsY) : nil)
         return Button { togglePin(id) } label: {
             ZStack {
                 Circle().fill(accent.opacity(active ? 0.35 : 0.001))
                 Circle().strokeBorder(active ? accent : .clear, lineWidth: 2.5)
+                ForEach(arms.filter { monitor.pressed.contains($0.0) }, id: \.0) { arm in
+                    Circle()
+                        .fill(accent.opacity(0.55))
+                        .overlay(Circle().strokeBorder(accent, lineWidth: 2))
+                        .frame(width: size * 0.34, height: size * 0.34)
+                        .offset(x: arm.1 * size * 0.33, y: arm.2 * size * 0.33)
+                        .shadow(color: accent.opacity(0.8), radius: 5)
+                }
                 if let s = stick, monitor.connected, hypot(Double(s.0), Double(s.1)) > deadzone {
                     Circle()
                         .fill(accent)

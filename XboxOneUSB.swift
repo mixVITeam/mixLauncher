@@ -62,6 +62,10 @@ enum XboxOneUSB {
             ]
             for (byte, mask, name) in bits where d[byte] & mask != 0 { down.insert(name) }
             if d[5] & 0x0f != 0 { down.insert("dpad") }
+            // GIP byte 5: bit 0 up, 1 down, 2 left, 3 right.
+            for (bit, name) in [(0x01, "dpad_up"), (0x02, "dpad_down"), (0x04, "dpad_left"), (0x08, "dpad_right")] where d[5] & UInt8(bit) != 0 {
+                down.insert(name)
+            }
             state.lt = u10(6); state.rt = u10(8)
             state.lsX = max(-1, s16(10)); state.lsY = max(-1, s16(12))
             state.rsX = max(-1, s16(14)); state.rsY = max(-1, s16(16))
