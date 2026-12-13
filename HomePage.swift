@@ -132,6 +132,7 @@ extension ContentView {
             Spacer()
             VStack(alignment: .trailing, spacing: 6) {
                 checkoutMenu
+                saveMenu.menuStyle(.button).glassButton().controlSize(.small).fixedSize()
                 HStack(spacing: 8) {
                     Button("Builds") { model.page = .advanced }.glassButton().controlSize(.small)
                     Button("Look") { model.page = .advanced }.glassButton().controlSize(.small)

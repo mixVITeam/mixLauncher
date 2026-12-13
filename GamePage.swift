@@ -22,18 +22,7 @@ extension ContentView {
                 Button("Choose…") { model.chooseGame() }.glassButton().disabled(model.busy)
             }
             HStack {
-                Menu {
-                    Button("Usual saves") { model.selectedSave = "" }
-                    ForEach(model.saveProfiles, id: \.self) { path in
-                        Button(URL(fileURLWithPath: path).lastPathComponent) { model.selectedSave = path }
-                    }
-                    Divider()
-                    Button("Add save folder…") { model.addSaveProfile() }
-                } label: {
-                    Label(model.selectedSave.isEmpty ? "Usual saves" : URL(fileURLWithPath: model.selectedSave).lastPathComponent, systemImage: "folder")
-                }
-                .disabled(model.busy || Mac.gameRunning)
-                .help(model.selectedSave.isEmpty ? "Use this build's saves" : model.selectedSave)
+                saveMenu
                 Spacer()
                 Button("Import save…") { model.importSave() }
                     .glassButton()
@@ -51,6 +40,24 @@ extension ContentView {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
+
+    /// The save the next Play loads; shown on the Game page and the Home banner.
+    var saveMenu: some View {
+        Menu {
+            ForEach([""] + model.saveProfiles, id: \.self) { path in
+                let name = path.isEmpty ? "Usual saves" : URL(fileURLWithPath: path).lastPathComponent
+                Button { model.selectedSave = path } label: {
+                    if path == model.selectedSave { Label(name, systemImage: "checkmark") } else { Text(name) }
+                }
+            }
+            Divider()
+            Button("Add save folder…") { model.addSaveProfile() }
+        } label: {
+            Label(model.selectedSave.isEmpty ? "Usual saves" : URL(fileURLWithPath: model.selectedSave).lastPathComponent, systemImage: "folder")
+        }
+        .disabled(model.busy || Mac.gameRunning)
+        .help(model.selectedSave.isEmpty ? "Use this build's saves" : model.selectedSave)
     }
 
     var consoleSection: some View {
